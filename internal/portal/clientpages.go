@@ -23,7 +23,7 @@ const clientTemplates = `
   <div class="card"><h2>Trust balance</h2><p data-trust="{{.Body.Trust}}">{{money .Body.Trust}}</p>
     {{if .Body.DepositOK}}{{if .Choice.Active}}{{if not .Body.Replenishments}}<a class="button" target="_top" href="{{deposit .Choice.Active.ID ""}}">Make a deposit</a>{{end}}{{else}}<a class="button" href="{{link .V "/client/pick-matter" "next" "/client/home"}}">Make a deposit</a>{{end}}{{end}}</div>
   <div class="card"><h2>Next appointment</h2>{{with .Body.Next}}<p data-appointment="{{.Start}}">{{.Title}}<br>{{.Start}}{{if .Location}}<br>{{.Location}}{{end}}</p>{{else}}<p>None scheduled</p>{{end}}</div>
-  {{if .Body.Awaiting}}<div class="card"><h2>Waiting for your signature</h2><ul>{{range .Body.Awaiting}}<li>{{.Name}} <a class="button" target="_top" href="{{sign .RequestID}}">Sign</a></li>{{end}}</ul></div>{{end}}
+  {{if .Body.Awaiting}}<div class="card"><h2>Waiting for your signature</h2><ul>{{range .Body.Awaiting}}<li>{{.Name}} <a class="button" aria-label="Sign {{.Name}}" target="_top" href="{{sign .RequestID}}">Sign</a></li>{{end}}</ul></div>{{end}}
 </section>
 {{template "bottom"}}{{end}}
 
@@ -49,10 +49,10 @@ const clientTemplates = `
   <ul id="upload-results" aria-live="polite"></ul>
 </form>
 {{if .Body.Docs}}<form method="post" action="{{link .V "/client/documents/archive"}}"><input type="hidden" name="matter_id" value="{{.Choice.Active.ID}}"><button data-download-all>Download all</button></form>{{end}}
-<ul class="docs">{{range .Body.Docs}}<li data-file="{{.ID}}">{{if .New}}<span class="dot" aria-label="New"></span> {{end}}<span class="name">{{.Name}}</span>
-  <a target="_blank" rel="noopener" href="{{link $.V (print "/client/documents/" .ID "/view")}}">View</a>
-  {{with download .File "attachment"}}<a target="_blank" rel="noopener" href="{{.}}">Download</a>{{end}}
-  {{range .Signatures}}<span class="sig" data-signature="{{.Status}}">{{if eq .Status "awaiting_client"}}<a class="button" target="_top" href="{{sign .SigningRequestID}}">Sign</a>{{else}}{{.Status}}{{end}}</span>{{end}}
+<ul class="docs">{{range .Body.Docs}}{{$name := .Name}}<li data-file="{{.ID}}">{{if .New}}<span class="dot" aria-label="New"></span> {{end}}<span class="name">{{.Name}}</span>
+  <a aria-label="View {{.Name}}" target="_blank" rel="noopener" href="{{link $.V (print "/client/documents/" .ID "/view")}}">View</a>
+  {{with download .File "attachment"}}<a aria-label="Download {{$name}}" target="_blank" rel="noopener" href="{{.}}">Download</a>{{end}}
+  {{range .Signatures}}<span class="sig" data-signature="{{.Status}}">{{if eq .Status "awaiting_client"}}<a class="button" aria-label="Sign {{$name}}" target="_top" href="{{sign .SigningRequestID}}">Sign</a>{{else}}{{.Status}}{{end}}</span>{{end}}
 </li>{{else}}<li>No documents yet.</li>{{end}}</ul>
 {{else}}<p>Choose a matter to see its documents and upload files.</p><a class="button" href="{{link .V "/client/pick-matter" "next" "/client/documents"}}">Choose a matter</a>{{end}}
 {{template "bottom"}}{{end}}
