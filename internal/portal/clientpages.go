@@ -45,7 +45,7 @@ const clientTemplates = `
 {{if .Choice.Active}}
 <p class="matter">{{.Choice.Active.Label}}</p>
 <form id="upload-form" data-matter="{{.Choice.Active.ID}}" data-upload="{{link .V "/client/upload"}}">
-  <label>Upload documents <input type="file" name="files" multiple></label> <button>Upload</button>
+  <label>Upload documents <input type="file" name="files" multiple required aria-describedby="upload-results"></label> <button>Upload</button>
   <ul id="upload-results" aria-live="polite"></ul>
 </form>
 {{if .Body.Docs}}<form method="post" action="{{link .V "/client/documents/archive"}}"><input type="hidden" name="matter_id" value="{{.Choice.Active.ID}}"><button data-download-all>Download all</button></form>{{end}}
