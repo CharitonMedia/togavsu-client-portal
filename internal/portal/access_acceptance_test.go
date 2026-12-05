@@ -188,7 +188,7 @@ func TestAccessAndIsolation(t *testing.T) {
 		// as well as the header (the core's proxy drops the header).
 		fresh := e.tok(e.casey)
 		want(t, e.get("/client/home?context="+url.QueryEscape(fresh), ""), http.StatusOK)
-		r := e.postForm("/client/account", "", url.Values{"context": {fresh}, "email": {"casey@example.test"}, "phone": {"555-0199"}})
+		r := e.postForm("/client/account", "", url.Values{"context": {fresh}, "email": {"casey@example.test"}, "phone": {"+12025550199"}})
 		want(t, r, http.StatusOK)
 		// The page script asks the parent frame once and retries once.
 		js := e.get("/static/portal.js", "")

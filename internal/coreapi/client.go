@@ -34,6 +34,7 @@ type Error struct {
 	Status int
 	Code   string
 	Detail string
+	Field  string
 	Method string
 	Path   string
 }
@@ -113,10 +114,11 @@ func (c *Client) Raw(ctx context.Context, rq Request) (*http.Response, error) {
 		var p struct {
 			Code   string `json:"code"`
 			Detail string `json:"detail"`
+			Field  string `json:"field"`
 		}
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 		if json.Unmarshal(raw, &p) == nil {
-			e.Code, e.Detail = p.Code, p.Detail
+			e.Code, e.Detail, e.Field = p.Code, p.Detail, p.Field
 		}
 		return nil, e
 	}

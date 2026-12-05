@@ -32,7 +32,7 @@ const staffTemplates = `
   <div class="meta"><strong>{{.AuthorName}}</strong> <time>{{when .CreatedAt}}</time>{{if .ReadAt}} <span class="read">Read</span>{{end}}</div>
   {{if .Removed}}<p class="removed">Message removed</p>{{else}}<p class="body">{{.Body}}</p>
   {{if .Attachments}}<ul class="attachments">{{range .Attachments}}<li data-file="{{.FileID}}">{{.Name}}</li>{{end}}</ul>{{end}}
-  {{if and (eq .AuthorKind "staff") (eq .AuthorUserID $.V.UserID)}}<form method="post" action="{{link $.V (print "/staff/messages/" .ID "/retract")}}" hx-post="{{link $.V (print "/staff/messages/" .ID "/retract")}}" hx-target="body" hx-confirm="Retract this message?"><button>Retract</button></form>{{end}}{{end}}
+  {{if and (eq .AuthorKind "staff") (eq .AuthorUserID $.V.UserID)}}<form method="post" action="{{link $.V (print "/staff/messages/" .ID "/retract")}}" hx-post="{{link $.V (print "/staff/messages/" .ID "/retract")}}" hx-target="body"><button>Retract</button></form>{{end}}{{end}}
 </li>{{end}}</ol>
 {{with .Body.Thread}}
 {{if eq .Status "closed"}}<p>This conversation is closed.</p>{{else}}
@@ -45,6 +45,16 @@ const staffTemplates = `
   {{if ne .Status "archived"}}<button name="status" value="archived">Archive</button>{{end}}
   {{if ne .Status "closed"}}<button name="status" value="closed">Close</button>{{end}}
 </form>{{end}}
+{{template "bottom"}}{{end}}
+
+{{define "confirm-retract"}}{{template "staff-top" .}}
+<h1>Retract this message?</h1>
+<p>The client will see “Message removed” in place of your message.</p>
+<form method="post" action="{{link .V (print "/staff/messages/" .Body.MessageID "/retract")}}">
+  <input type="hidden" name="confirm" value="yes">
+  <button type="submit">Confirm</button>
+</form>
+<a href="{{link .V (print "/staff/thread/" .Body.ThreadID)}}">Cancel</a>
 {{template "bottom"}}{{end}}
 
 {{define "new-thread-form"}}<form method="post" action="{{link .V "/staff/threads"}}" hx-post="{{link .V "/staff/threads"}}" hx-target="body" class="new-thread">
@@ -383,16 +393,18 @@ func (s *Server) staffStatusPost(w http.ResponseWriter, r *http.Request, v *view
 
 func (s *Server) staffRetractPost(w http.ResponseWriter, r *http.Request, v *viewer) {
 	id := r.PathValue("message_id")
-	var thread string
-	if validID(id) {
-		_ = s.c.DB.QueryRowContext(r.Context(), `SELECT thread_id FROM messages WHERE id = $1`, id).Scan(&thread)
-	}
-	err := s.retract(r.Context(), v, id)
-	if thread == "" {
-		s.fail(w, r, false, errNotFound)
+	t, _, err := s.retractTarget(r.Context(), v, id)
+	if err != nil {
+		s.fail(w, r, false, err)
 		return
 	}
-	s.staffAfter(w, r, v, thread, "Message retracted.", err)
+	if r.PostFormValue("confirm") != "yes" {
+		s.staffRender(w, http.StatusOK, "confirm-retract", staffData{Title: "Retract message", V: v,
+			Body: map[string]string{"MessageID": id, "ThreadID": t.ID}})
+		return
+	}
+	err = s.retract(r.Context(), v, id)
+	s.staffAfter(w, r, v, t.ID, "Message retracted.", err)
 }
 
 // --- portal access panel ---
