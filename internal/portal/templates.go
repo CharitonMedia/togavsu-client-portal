@@ -49,10 +49,10 @@ const layouts = `
   <div class="brand"><strong>{{.Firm.Short}}</strong> <span>{{.Firm.PortalLabel}}</span></div>
   {{if gt (len .Choice.All) 1}}<form class="picker" method="post" action="{{link .V "/client/active-matter"}}">
     <input type="hidden" name="next" value="{{.Path}}">
-    <label>Matter <select name="matter_id" onchange="this.form.submit()">
+    <label>Matter <select name="matter_id">
       {{if not .Choice.Active}}<option value="">Choose a matter</option>{{end}}
       {{range .Choice.All}}<option value="{{.ID}}"{{if $.Choice.Active}}{{if eq .ID $.Choice.Active.ID}} selected{{end}}{{end}}>{{.Label}}</option>{{end}}
-    </select></label><noscript><button>Go</button></noscript></form>{{end}}
+    </select></label><button type="submit">Go</button></form>{{end}}
   <form method="post" action="/portal/sign-out" target="_top" class="signout"><button>Sign out</button></form>
 </header>
 <nav class="tabs">
