@@ -98,6 +98,19 @@ skip, except under CI, where they fail. Two suites use it:
   core's access rules. It creates a database named `togavsu_client_portal` and a role
   `togavsu_client_portal_mod`, and drops both when each test ends.
 
+The portal tests also use Node.js (standard library only) to execute the served upload
+script, checking empty selection feedback, recovery and per-file success and failure.
+To check the rendered client pages in a sandboxed frame at 360 and 960 pixels, with
+ordinary and long content, provide a Chrome or Chromium headless executable:
+
+```sh
+PORTAL_PHONE_FIXTURES=/tmp/portal-phone.json go test -timeout 0 ./internal/portal -run '^TestClientPhonePages$' -count=1
+node internal/portal/testdata/phone.cjs /tmp/portal-phone.json /path/to/chrome-headless-shell
+```
+
+This browser check also uses real click and Enter input to check empty uploads. It
+serves synthetic handler responses on a temporary loopback port; it uses no install.
+
 The root package's tests run the core's checks on the package and the source; see
 Packaging and signing for the package tests. `TestSourcePassesCoreSettingsCheck` runs
 `modulekit.CheckSource`, the core's settings source check (no environment reads, no
