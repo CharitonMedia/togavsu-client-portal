@@ -781,7 +781,7 @@ func (c *Core) myContact(w http.ResponseWriter, _ *http.Request, p principal) {
 		return
 	}
 	cur := ct.current()
-	reply(w, http.StatusOK, map[string]any{"email": cur.Email, "phone": cur.Phone, "mailing_address": map[string]string{"line1": cur.Line1, "line2": cur.Line2,
+	reply(w, http.StatusOK, map[string]any{"email": cur.Email, "phone": cur.Phone, "address": map[string]string{"line1": cur.Line1, "line2": cur.Line2,
 		"city": cur.City, "region": cur.Region, "postal_code": cur.PostalCode, "country": cur.Country}})
 }
 
@@ -795,7 +795,7 @@ func (c *Core) patchMyContact(w http.ResponseWriter, r *http.Request, p principa
 	}
 	var in struct {
 		Email, Phone string
-		Address      map[string]string `json:"mailing_address"`
+		Address      map[string]string `json:"address"`
 	}
 	if json.NewDecoder(r.Body).Decode(&in) != nil || (in.Email != "" && !strings.Contains(in.Email, "@")) {
 		problem(w, http.StatusBadRequest, "validation_failed", "email")

@@ -3,6 +3,7 @@ package portal_test
 import (
 	"archive/zip"
 	"bytes"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -113,12 +114,12 @@ func TestClientPortal(t *testing.T) {
 
 	t.Run("MOD-POR-16", func(t *testing.T) {
 		casey := e.tok(e.casey)
-		r := e.postForm("/client/account", casey, url.Values{"email": {"casey@example.test"}, "phone": {"555-0142"}, "city": {"Springfield"}})
+		r := e.postForm("/client/account", casey, url.Values{"email": {"casey@example.test"}, "phone": {"+12025550142"}, "line1": {"123 Main St"}, "city": {"Springfield"}})
 		want(t, r, http.StatusOK)
-		has(t, r.Body, `value="555-0142"`)
+		has(t, html.UnescapeString(r.Body), `value="+12025550142"`)
 		var hist []fakecore.ContactInfo
 		e.fc.Lock(func() { hist = append(hist, e.cCasey.History...) })
-		if len(hist) != 2 || hist[0].Phone != "555-0199" || hist[0].EffectiveTo == 0 || hist[1].Phone != "555-0142" || hist[1].EffectiveTo != 0 {
+		if len(hist) != 2 || hist[0].Phone != "555-0199" || hist[0].EffectiveTo == 0 || hist[1].Phone != "+12025550142" || hist[1].EffectiveTo != 0 {
 			t.Fatalf("contact history = %+v", hist)
 		}
 		found := false

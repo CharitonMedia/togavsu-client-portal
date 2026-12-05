@@ -577,14 +577,45 @@ func (s *Server) accountPost(w http.ResponseWriter, r *http.Request, v *viewer) 
 		MailingAddress: Address{Line1: r.PostFormValue("line1"), Line2: r.PostFormValue("line2"), City: r.PostFormValue("city"),
 			Region: r.PostFormValue("region"), PostalCode: r.PostFormValue("postal_code"), Country: r.PostFormValue("country")}}
 	status, note, errText := http.StatusOK, "Saved.", ""
-	if err := s.api.Patch(r.Context(), v.Token, "/api/v1/me/contact", c, nil); err != nil {
-		if st := coreapi.StatusOf(err); st != http.StatusBadRequest && st != http.StatusUnprocessableEntity {
-			s.fail(w, r, false, err)
-			return
+	var current MyContact
+	if err := s.api.Get(r.Context(), v.Token, "/api/v1/me/contact", &current); err != nil {
+		s.fail(w, r, false, err)
+		return
+	}
+	phone, err := accountPhone(c.Phone, s.firm(r.Context(), v))
+	if err == nil {
+		c.Phone = phone
+		// Absent optional fields must stay absent. An explicitly cleared saved
+		// phone is sent as "", so a core that supports removal can version it.
+		patch := struct {
+			Email   string   `json:"email"`
+			Phone   *string  `json:"phone,omitempty"`
+			Address *Address `json:"address,omitempty"`
+		}{Email: c.Email}
+		if c.Phone != "" || current.Phone != "" {
+			patch.Phone = &c.Phone
 		}
-		status, note, errText = http.StatusBadRequest, "", "Those details couldn't be saved. Check the email address and try again."
+		if c.MailingAddress != (Address{}) || current.MailingAddress != (Address{}) {
+			patch.Address = &c.MailingAddress
+		}
+		err = s.api.Patch(r.Context(), v.Token, "/api/v1/me/contact", patch, nil)
+	}
+	if err != nil {
+		if st := coreapi.StatusOf(err); st != http.StatusBadRequest && st != http.StatusUnprocessableEntity {
+			if _, ok := err.(*apiError); !ok {
+				s.fail(w, r, false, err)
+				return
+			}
+		}
+		status, note, errText = http.StatusBadRequest, "", accountError(err, c.Phone == "" && current.Phone != "")
 	}
 	s.clientView(w, r, v, "account", "account", status, note, errText, func(d *clientData) error {
-		return s.accountData(r.Context(), v, d)
+		if err := s.accountData(r.Context(), v, d); err != nil {
+			return err
+		}
+		if errText != "" {
+			d.Body.(map[string]any)["Contact"] = c
+		}
+		return nil
 	})
 }

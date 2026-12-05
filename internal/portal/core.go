@@ -147,13 +147,14 @@ type Address struct {
 type MyContact struct {
 	Email          string  `json:"email"`
 	Phone          string  `json:"phone"`
-	MailingAddress Address `json:"mailing_address"`
+	MailingAddress Address `json:"address"`
 }
 
 // FirmProfile is GET /api/v1/firm-profile (CORE-18).
 type FirmProfile struct {
 	Name         string         `json:"name"`
 	ShortName    string         `json:"short_name"`
+	Address      string         `json:"address"`
 	Phone        string         `json:"phone"`
 	Email        string         `json:"email"`
 	Website      string         `json:"website"`

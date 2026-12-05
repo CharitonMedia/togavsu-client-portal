@@ -42,6 +42,17 @@ The header matter picker has a visible Go button. Retract in a staff thread open
 in-page confirmation; Confirm removes the message, and Cancel returns to the thread.
 Both flows work without scripts or browser modals inside the core's sandbox.
 
+Account accepts international phone numbers with a leading `+`. For a firm whose
+mailing address ends in US/USA/United States or a US state and ZIP, common US phone
+formats (including `202-555-0105` and `(202) 555-0105`) become `+12025550105`.
+Otherwise, enter the country code explicitly. Seven-digit numbers need an area code.
+Validation errors name the affected contact field and keep the submitted values.
+The self-contact API uses `address` for mailing details. Empty optional fields that
+were already absent are omitted from the PATCH. Clearing an existing phone sends
+`phone: ""`; cores that still reject empty phones need a self-contact service change
+to end-date the old primary phone and audit the removal. Until then, the form reports
+that the phone could not be removed.
+
 ## Layout
 
 ```
