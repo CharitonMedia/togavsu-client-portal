@@ -58,11 +58,24 @@
   // Each file goes as its own request, so one bad file fails alone; every result,
   // failures included, stays listed.
   function uploads(form) {
+    var input = form.querySelector("input[type=file]");
+    var list = document.getElementById("upload-results");
+    function chooseFiles() {
+      var li = document.createElement("li");
+      li.className = "failed";
+      li.textContent = "Choose at least one file to upload.";
+      list.appendChild(li);
+      input.focus();
+    }
+    // Required validation runs before submit for both a click and Enter.
+    input.addEventListener("invalid", function (e) {
+      e.preventDefault();
+      chooseFiles();
+    });
     form.addEventListener("submit", function (e) {
       e.preventDefault();
-      var input = form.querySelector("input[type=file]");
-      var list = document.getElementById("upload-results");
       var files = Array.prototype.slice.call(input.files || []);
+      if (!files.length) { chooseFiles(); return; }
       var landed = 0;
       function next(i, retried) {
         if (i >= files.length) { if (landed) setTimeout(function () { location.reload(); }, 1500); return; }

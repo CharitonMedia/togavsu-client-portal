@@ -27,6 +27,7 @@ import (
 const (
 	msgWrongType = "That file has to be a PDF, Word, Excel, text, or image file."
 	msgEmpty     = "That file was empty."
+	msgNoFiles   = "Choose at least one file to upload."
 	msgDaily     = "That's as much as this portal accepts in a day. Call the office and we'll take the rest another way."
 	msgRate      = "That's a lot of uploads at once. Wait a few minutes and try again."
 )
@@ -483,6 +484,10 @@ func (s *Server) apiCompleteUpload(w http.ResponseWriter, r *http.Request, v *vi
 // fails alone and the others land.
 func (s *Server) uploadPost(w http.ResponseWriter, r *http.Request, v *viewer) {
 	q := r.URL.Query()
+	if cleanName(q.Get("name")) == "" {
+		writeJSONError(w, badRequest(msgNoFiles))
+		return
+	}
 	size, err := strconv.ParseInt(q.Get("size"), 10, 64)
 	if err != nil {
 		writeJSONError(w, badRequest("The upload has no size."))
