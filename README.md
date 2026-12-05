@@ -38,6 +38,10 @@ call goes out with the module's token plus that context token, so the core's wal
 roles and attorney-only rules decide what each viewer sees. Its own tables live in
 `mod_client_portal` and reach core records only through `ON DELETE RESTRICT` keys.
 
+The header matter picker has a visible Go button. Retract in a staff thread opens an
+in-page confirmation; Confirm removes the message, and Cancel returns to the thread.
+Both flows work without scripts or browser modals inside the core's sandbox.
+
 ## Layout
 
 ```

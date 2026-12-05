@@ -664,25 +664,35 @@ func (s *Server) setStatus(ctx context.Context, v *viewer, id, status string) (T
 	return t, nil
 }
 
-// retract removes a staff member's own message. Nobody retracts another person's.
-func (s *Server) retract(ctx context.Context, v *viewer, id string) error {
+// retractTarget checks access and authorship before either showing a confirmation
+// or retracting a message.
+func (s *Server) retractTarget(ctx context.Context, v *viewer, id string) (Thread, string, error) {
 	if !validID(id) {
-		return errNotFound
+		return Thread{}, "", errNotFound
 	}
 	var thread, author, kind, status string
 	err := s.c.DB.QueryRowContext(ctx, `SELECT thread_id, author_user_id, author_kind, status FROM messages WHERE id = $1`, id).Scan(&thread, &author, &kind, &status)
 	if errors.Is(err, sql.ErrNoRows) {
-		return errNotFound
+		return Thread{}, "", errNotFound
 	}
 	if err != nil {
-		return err
+		return Thread{}, "", err
 	}
 	t, err := s.visibleThread(ctx, v, thread)
 	if err != nil {
-		return err
+		return Thread{}, "", err
 	}
 	if author != v.UserID || kind != "staff" {
-		return &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "You can retract only your own messages."}
+		return Thread{}, "", &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "You can retract only your own messages."}
+	}
+	return t, status, nil
+}
+
+// retract removes a staff member's own message. Nobody retracts another person's.
+func (s *Server) retract(ctx context.Context, v *viewer, id string) error {
+	t, status, err := s.retractTarget(ctx, v, id)
+	if err != nil {
+		return err
 	}
 	if status == "retracted" {
 		return nil
