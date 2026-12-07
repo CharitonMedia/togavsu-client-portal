@@ -107,21 +107,28 @@ func TestBuildSignsWhatThePinnedCoreInstalls(t *testing.T) {
 	}
 }
 
-// Without its pending list the full package is refused, and only for parts the list
-// names: every refusal CheckAll reports is one some held part answers.
+// Every refusal of the full package must be covered by a held pending part.
+// Once the core accepts it all, both the pending list and held list must be empty.
 func TestFullPackageRefusedOnlyForPendingParts(t *testing.T) {
 	files, err := clientportal.Files()
 	if err != nil {
 		t.Fatal(err)
 	}
+	entries, err := modulekit.ParsePending(files[modulekit.PendingFile])
+	if err != nil {
+		t.Fatal(err)
+	}
 	delete(files, modulekit.PendingFile)
 	refs := modulekit.CheckAll(files)
-	if len(refs) == 0 {
-		t.Fatal("the pinned core accepts the full package: empty pending.yaml")
-	}
 	ip, err := clientportal.Installable(nil)
 	if err != nil {
 		t.Fatalf("a refusal no pending entry covers: %v", err)
+	}
+	if len(refs) == 0 && (len(entries) != 0 || len(ip.Held) != 0) {
+		t.Fatalf("accepted full package still has %d pending entries and %d held parts", len(entries), len(ip.Held))
+	}
+	for _, entry := range modulekit.Unused(entries, ip.Held) {
+		t.Errorf("unused pending entry %s", entry.Part())
 	}
 	answered := map[string]bool{}
 	for _, h := range ip.Held {

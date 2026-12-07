@@ -13,6 +13,7 @@ container:
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   port: 8080
 client_home: home
+network: []
 permissions:
   - scope: matters:read
     reason: List the client's matters and the matter behind each thread.
