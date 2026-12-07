@@ -1,5 +1,7 @@
 # Togavsu Client Portal
 
+This module connects only to the Togavsu core and makes no direct connections to outside services.
+
 The Client Portal module gives a firm's clients their own screens in Togavsu, and gives
 staff a Messages inbox and a Portal access panel. Author Chariton Media, listed free,
 license "Same as Togavsu" (see LICENSE). The full specification is in
