@@ -1,8 +1,9 @@
 # A stand-in for the lawpay-docuseal module, for client-portal's acceptance suite only:
-# it publishes the three views client-portal reads and declares the pay and sign client
-# tabs. It never ships. The client tabs wait on CORE-10 (pending.yaml).
+# it publishes the signature_requests view client-portal reads and declares the sign
+# client tab. Payments are the core's (built-in LawPay), so it has no pay tab or
+# payability views. It never ships.
 id: lawpay-docuseal
-name: Payments and signing (test fixture)
+name: Signing (test fixture)
 version: "0.0.1"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-client-portal
@@ -13,11 +14,6 @@ container:
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   port: 8080
 tabs:
-  - id: pay
-    title: Pay
-    placement: client
-    path: /client/pay
-    nav: false
   - id: sign
     title: Sign
     placement: client
@@ -25,19 +21,6 @@ tabs:
     nav: false
 data:
   views:
-    - name: invoice_payability
-      record: invoice
-      key: invoice_id
-      columns:
-        - name: payable
-        - name: unpayable_reason
-        - name: in_progress_cents
-    - name: matter_payability
-      record: matter
-      key: matter_id
-      columns:
-        - name: trust_deposits_enabled
-        - name: minimum_deposit_cents
     - name: signature_requests
       record: file
       key: file_id

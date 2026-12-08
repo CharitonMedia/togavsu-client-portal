@@ -157,14 +157,19 @@ type Mail struct {
 }
 
 // Provider is the lawpay-docuseal fixture module: whether it is installed and
-// enabled, which of the client portal's optional view scopes the admin declined, and
-// the rows its views publish.
+// enabled, whether the admin declined the client portal's optional view scope, and
+// the rows its signature_requests view publishes.
 type Provider struct {
 	Installed  bool
 	Declined   map[string]bool
-	InvoicePay []map[string]any
-	MatterPay  []map[string]any
 	Signatures []map[string]any
+}
+
+// Payments is the core's built-in LawPay (core PRD section 8.23): Ready when
+// Administrative > Payments is set up, so a client may make trust deposits.
+type Payments struct {
+	Ready               bool
+	MinimumDepositCents int64
 }
 
 // Core is the fake core.
@@ -197,6 +202,7 @@ type Core struct {
 	Firm           map[string]any
 	DaysAfterClose int
 	Provider       Provider
+	Payments       Payments
 	OtherNav       []map[string]any
 
 	MailFails           bool
@@ -584,6 +590,7 @@ func (c *Core) Handler() http.Handler {
 	m.HandleFunc("PATCH /api/v1/me/contact", c.viewer(c.patchMyContact))
 	m.HandleFunc("GET /api/v1/matters", c.viewer(c.listMatters))
 	m.HandleFunc("GET /api/v1/matters/{id}", c.viewer(c.getMatter))
+	m.HandleFunc("GET /api/v1/matters/{id}/payability", c.viewer(c.matterPayability))
 	m.HandleFunc("GET /api/v1/matter-parties", c.viewer(c.listParties))
 	m.HandleFunc("GET /api/v1/contacts/{id}", c.viewer(c.getContact))
 	m.HandleFunc("GET /api/v1/user-directory", c.viewer(c.directory))
@@ -654,7 +661,7 @@ func (c *Core) settings(w http.ResponseWriter, r *http.Request, p principal) {
 	reply(w, http.StatusOK, rows)
 }
 
-// readView serves the lawpay-docuseal fixture's published views: 404 when it isn't
+// readView serves the lawpay-docuseal fixture's published view: 404 when it isn't
 // installed, 403 when the admin declined the client portal's scope for the view, and
 // otherwise the rows whose keyed record the viewer may read.
 func (c *Core) readView(w http.ResponseWriter, r *http.Request, p principal) {
@@ -675,12 +682,6 @@ func (c *Core) readView(w http.ResponseWriter, r *http.Request, p principal) {
 	var key string
 	var visible func(id string) bool
 	switch view {
-	case "invoice_payability":
-		rows, key = c.Provider.InvoicePay, "invoice_id"
-		visible = func(id string) bool { in := c.Invoices[id]; return in != nil && c.clientInvoice(p.user, in) }
-	case "matter_payability":
-		rows, key = c.Provider.MatterPay, "matter_id"
-		visible = func(id string) bool { return c.canRead(p.user, id) }
 	case "signature_requests":
 		rows, key = c.Provider.Signatures, "file_id"
 		visible = func(id string) bool { f := c.Files[id]; return f != nil && c.canSeeFile(p.user, f) }
@@ -1146,6 +1147,19 @@ func (c *Core) getInvoice(w http.ResponseWriter, r *http.Request, p principal) {
 	reply(w, http.StatusOK, c.invoiceJSON(in))
 }
 
+// matterPayability is the core's GET /api/v1/matters/{matter_id}/payability: 404
+// unless a client caller is a client party who may read the matter; deposits are
+// enabled when payments are set up.
+func (c *Core) matterPayability(w http.ResponseWriter, r *http.Request, p principal) {
+	id := r.PathValue("id")
+	m := c.Matters[id]
+	if m == nil || !c.canRead(p.user, id) || (p.user.clientOnly() && !c.isParty(p.user.LinkedContactID, id, "client")) {
+		problem(w, http.StatusNotFound, "not_found", "matter")
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"matter_id": id, "trust_deposits_enabled": c.Payments.Ready, "minimum_deposit_cents": c.Payments.MinimumDepositCents})
+}
+
 func (c *Core) firm(w http.ResponseWriter, _ *http.Request, _ principal) {
 	reply(w, http.StatusOK, c.Firm)
 }
@@ -1215,7 +1229,7 @@ func (c *Core) createEvent(w http.ResponseWriter, r *http.Request, p principal) 
 
 var declaredKinds = map[string][]string{"client_message": {"in_app", "email"}, "client_upload": {"in_app"}}
 
-// createNotification is CORE-03: a module's own kinds, audience matter_team on a
+// createNotification is CORE-03: a module's own kinds as {module_id}.{kind}, audience matter_team on a
 // service call, walls dropping excluded recipients, email by each kind's default.
 func (c *Core) createNotification(w http.ResponseWriter, r *http.Request, p principal) {
 	var in struct {
@@ -1226,9 +1240,11 @@ func (c *Core) createNotification(w http.ResponseWriter, r *http.Request, p prin
 		MatterID string `json:"matter_id"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&in)
-	kind := strings.TrimPrefix(in.Kind, p.module+".")
+	// As the core: a module token sends only its declared kinds, named
+	// {module_id}.{kind}; a bare kind is refused.
+	kind, prefixed := strings.CutPrefix(in.Kind, p.module+".")
 	chans, ok := declaredKinds[kind]
-	if !ok || in.Title == "" || len(in.Title) > maxTitleChars || !(strings.HasPrefix(in.Link, "/modules/"+p.module+"/") || strings.HasPrefix(in.Link, "/portal/"+p.module+"/")) {
+	if !prefixed || !ok || in.Title == "" || len(in.Title) > maxTitleChars || !(strings.HasPrefix(in.Link, "/modules/"+p.module+"/") || strings.HasPrefix(in.Link, "/portal/"+p.module+"/")) {
 		problem(w, http.StatusBadRequest, "validation_failed", "notification")
 		return
 	}

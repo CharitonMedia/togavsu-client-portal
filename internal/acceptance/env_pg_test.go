@@ -86,7 +86,12 @@ func newEnv(t *testing.T) *env {
 
 	e.m1, e.cCasey = c.Open, c.ClientContact
 	e.m4 = c.Walled
-	e.party(c.Attorney, e.m4, e.cCasey) // only the attorney is inside M4's wall
+	e.party(c.Attorney, e.m4, e.cCasey)
+	// The core hides a walled matter from its own client party unless the wall lists
+	// the client's user (the core's access policy, "client wall"), so M4's wall holds
+	// the attorney and Casey's client login: every staff member but the attorney is
+	// still outside it.
+	c.Wall(e.m4, c.Attorney, c.As(casey))
 	e.m2, e.cDrew = c.Matter("Drew Purchase", "drew@client.example", nil)
 	e.m3, e.cJordan = c.Matter("Casey and Jordan Trust", "jordan@client.example", nil)
 	e.party(c.Admin, e.m3, e.cCasey)
@@ -200,10 +205,11 @@ func (e *env) contact(matter, family, email string) string {
 	return id
 }
 
-// number is a matter's number, read as the admin.
+// number is a matter's number, read as the attorney, who is inside every wall (M4 is
+// walled to the attorney alone, so the admin can't read it).
 func (e *env) number(matter string) string {
 	e.t.Helper()
-	n, _ := e.c.Admin.Must(http.StatusOK, "GET", "/api/v1/matters/"+matter, nil).JSON["number"].(string)
+	n, _ := e.c.Attorney.Must(http.StatusOK, "GET", "/api/v1/matters/"+matter, nil).JSON["number"].(string)
 	return n
 }
 
@@ -211,7 +217,10 @@ func (e *env) number(matter string) string {
 // status: draft, sent (approved and sent) or void.
 func (e *env) invoice(matter, status string) string {
 	e.t.Helper()
-	e.c.LogTime(avery, matter, 10)
+	entry := e.c.LogTime(avery, matter, 10)
+	// coretest's attorney has no rate, so an entry bills nothing and the invoice is
+	// paid the moment it's sent. An hour at a synthetic rate leaves a balance due.
+	e.c.Attorney.Must(http.StatusOK, "PATCH", "/api/v1/time-entries/"+entry, map[string]any{"rate_cents": 35000})
 	drafts := e.c.Attorney.Must(http.StatusCreated, "POST", "/api/v1/invoice-drafts", map[string]any{"matter_id": matter})
 	var page struct {
 		Data []struct {
@@ -331,11 +340,11 @@ type thread struct {
 }
 
 type message struct {
-	ID          string  `json:"id"`
-	AuthorKind  string  `json:"author_kind"`
-	Body        string  `json:"body"`
-	Removed     bool    `json:"removed"`
-	ReadAt      *string `json:"read_at"`
+	ID          string `json:"id"`
+	AuthorKind  string `json:"author_kind"`
+	Body        string `json:"body"`
+	Removed     bool   `json:"removed"`
+	ReadAt      *int64 `json:"read_at"`
 	Attachments []struct {
 		FileID string `json:"file_id"`
 	} `json:"attachments"`
@@ -433,7 +442,8 @@ func lacks(t *testing.T, body string, parts ...string) {
 // guessedID is a well-formed id that names nothing.
 const guessedID = "0190a000-0000-7000-8000-ffffffffffff"
 
-// needs skips a criterion that waits on module-core items the core main lacks.
+// needs skips a criterion that waits on something the pinned core or its test kit
+// lacks, naming it.
 func needs(t *testing.T, items ...string) {
 	t.Helper()
 	t.Skip("needs " + strings.Join(items, ", "))

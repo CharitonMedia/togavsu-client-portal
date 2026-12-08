@@ -64,11 +64,11 @@ const clientTemplates = `
   <p>Issued {{.Invoice.IssuedOn}} · Total {{money .Invoice.TotalCents}} · Paid {{money .Invoice.AmountPaidCents}} · Balance due {{money .Invoice.BalanceDueCents}}</p>
   {{if .Invoice.ClientMessage}}<p>{{.Invoice.ClientMessage}}</p>{{end}}
   <a target="_blank" rel="noopener" href="/api/v1/invoices/{{.Invoice.ID}}/pdf">PDF</a>
-  {{if .Processing}}<p class="processing">Payment processing</p>{{else if .PayHref}}<a class="button pay" target="_top" href="{{.PayHref}}">Pay</a>{{end}}
+  {{if .PayHref}}<a class="button pay" {{if .Picker}}href="{{.PayHref}}"{{else}}target="_top" href="{{.PayHref}}"{{end}}>Pay</a>{{end}}
 </section>{{end}}
 <table class="invoices"><thead><tr><th>Invoice</th><th>Issued</th><th>Status</th><th>Balance due</th><th></th></tr></thead><tbody>
 {{range .Body.Rows}}<tr data-invoice="{{.Invoice.ID}}"><td><a href="{{link $.V "/client/invoices" "invoice_id" .Invoice.ID "matter_id" .Invoice.MatterID}}">{{.Invoice.Number}}</a></td><td>{{.Invoice.IssuedOn}}</td><td>{{.Invoice.Status}}</td><td>{{money .Invoice.BalanceDueCents}}</td>
-<td>{{if .Processing}}<span class="processing">Payment processing</span>{{else if .PayHref}}<a class="button pay" {{if .Picker}}href="{{.PayHref}}"{{else}}target="_top" href="{{.PayHref}}"{{end}}>Pay</a>{{end}}</td></tr>
+<td>{{if .PayHref}}<a class="button pay" {{if .Picker}}href="{{.PayHref}}"{{else}}target="_top" href="{{.PayHref}}"{{end}}>Pay</a>{{end}}</td></tr>
 {{else}}<tr><td colspan="5">No invoices yet.</td></tr>{{end}}</tbody></table>
 {{template "bottom"}}{{end}}
 
@@ -385,10 +385,9 @@ func (s *Server) invoices(ctx context.Context, v *viewer, matter string) ([]Invo
 }
 
 type invoiceRow struct {
-	Invoice    Invoice
-	PayHref    string
-	Picker     bool
-	Processing bool
+	Invoice Invoice
+	PayHref string
+	Picker  bool
 }
 
 func (s *Server) invoicesPage(w http.ResponseWriter, r *http.Request, v *viewer) {
@@ -427,22 +426,13 @@ func (s *Server) invoicesPage(w http.ResponseWriter, r *http.Request, v *viewer)
 				}
 			}
 		}
-		ids := make([]string, 0, len(all))
-		for _, in := range all {
-			ids = append(ids, in.ID)
-		}
-		if detail != nil && len(ids) == 0 {
-			ids = append(ids, detail.ID)
-		}
-		pay := s.invoicePayability(ctx, v, ids)
 		row := func(in Invoice) invoiceRow {
-			p := pay[in.ID]
-			rw := invoiceRow{Invoice: in, Processing: p.UnpayableReason == "in_progress"}
-			if p.Payable && !rw.Processing {
+			rw := invoiceRow{Invoice: in}
+			if invoicePayable(in) && s.depositsEnabled(ctx, v, in.MatterID) {
 				if d.Choice.Active == nil {
 					rw.PayHref, rw.Picker = link(v, "/client/pick-matter", "next", "/client/invoices"), true
 				} else {
-					rw.PayHref = payLink(in.ID)
+					rw.PayHref = payLink(in)
 				}
 			}
 			return rw

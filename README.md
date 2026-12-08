@@ -16,9 +16,15 @@ A closed matter stays visible for 14 days by default. After that the client sees
 
 Discovery, questionnaires, and Zoom meetings come from their own modules, which add their own client tabs.
 
-### Pay and Sign need the LawPay and DocuSeal module
+### Pay and Make a deposit
 
-The **Pay**, **Make a deposit**, and **Sign** buttons come from the [LawPay and DocuSeal module](https://github.com/CharitonMedia/togavsu-lawpay-docuseal), which sets every amount and where the money goes. Without that module, or with the three optional permissions under **Install it** turned down, those buttons stay hidden and the rest of the portal works.
+**Pay** on an invoice with a balance due, and **Make a deposit** on the Dashboard and Account tabs, open Togavsu's own LawPay page (`/portal/pay`) for the active matter, with the trust replenishment request when there is one. The page sends the client back to the portal when they're done. The money goes into the client's trust on that matter, and staff apply it to the invoice from the matter's billing.
+
+Both buttons show only when the core says the matter can take a deposit (`GET /api/v1/matters/{id}/payability`), which needs **Administrative > Payments** set up. Listing invoices never calls the core's per-invoice payability check, because that check marks a sent invoice viewed.
+
+### Sign needs the LawPay and DocuSeal module
+
+The **Sign** button comes from the [LawPay and DocuSeal module](https://github.com/CharitonMedia/togavsu-lawpay-docuseal)'s `signature_requests` view. Without that module, or with its optional permission under **Install it** turned down, Sign stays hidden and the rest of the portal works.
 
 ## Install it
 
@@ -26,13 +32,7 @@ Get system mail working first. Every access email goes out as Togavsu system mai
 
 From an admin sign-in, find **Client Portal** under **Administrative > Modules and marketplace** and install it. The other route is this repository's release page: download `client-portal.signed.json` and upload it with **Install from a file**. Togavsu runs a package only when its signature matches a key the firm trusts.
 
-Sixteen permissions are required, each with its reason on the install screen. The other three read LawPay and DocuSeal views:
-
-| Optional permission | Declined, the portal hides |
-| --- | --- |
-| `views:lawpay-docuseal.invoice_payability:read` | **Pay** on invoices |
-| `views:lawpay-docuseal.matter_payability:read` | **Make a deposit** |
-| `views:lawpay-docuseal.signature_requests:read` | Documents waiting for the client's signature |
+Sixteen permissions are required, each with its reason on the install screen. One is optional: `views:lawpay-docuseal.signature_requests:read`. Turned down, the portal hides documents waiting for the client's signature.
 
 The card's settings, with their defaults:
 
