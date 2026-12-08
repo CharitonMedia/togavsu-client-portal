@@ -86,7 +86,6 @@ func TestMessages(t *testing.T) {
 			t.Error("a refused attachment wrote something")
 		}
 
-		needs(t, clientReads)
 		_, ms := e.openAs(casey, th.ID)
 		if len(ms) != 2 || len(ms[0].Attachments) != 1 || ms[0].Attachments[0].FileID != e.f1Plain {
 			t.Errorf("Casey's view of the attachment: %+v", ms)
@@ -102,7 +101,6 @@ func TestMessages(t *testing.T) {
 		}
 		e.settings(map[string]string{"email_client_on_staff_message": "true"})
 
-		needs(t, "CORE-04", "CORE-05")
 		r := e.replyAs(sam, th.ID, "The settlement figure is 4815162342.")
 		want(t, r, http.StatusCreated)
 		var reply struct {
@@ -118,7 +116,6 @@ func TestMessages(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-25", func(t *testing.T) {
-		needs(t, clientReads, "CORE-01", "CORE-03")
 		e.c.Admin.Must(http.StatusOK, "PATCH", "/api/v1/matters/"+e.m1, map[string]any{"assigned_staff_user_ids": []string{e.c.Staff.ID}})
 		e.setActive(casey, e.m1)
 		r := e.postForm("/client/messages", e.tok(casey), url.Values{"subject": {"Question"}, "body": {"My secret word is periwinkle."}})
@@ -134,15 +131,15 @@ func TestMessages(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-26", func(t *testing.T) {
-		needs(t, clientReads, "CORE-19", "CORE-08")
+		viewed := e.events(e.m1, "client_portal.message_viewed")
 		th, msg := e.startThread(sam, e.m1, e.cCasey, "Receipt", "Please confirm.")
 		_, ms := e.openAs(casey, th.ID)
 		if ms[0].ID != msg.ID || ms[0].ReadAt == nil {
 			t.Fatalf("Sam's message not read after Casey opened it: %+v", ms[0])
 		}
 		e.openAs(casey, th.ID)
-		if n := e.events(e.m1, "client_portal.message_viewed"); n != 1 {
-			t.Fatalf("%d viewed rows, want 1", n)
+		if n := e.events(e.m1, "client_portal.message_viewed") - viewed; n != 1 {
+			t.Fatalf("%d new viewed rows, want 1", n)
 		}
 		base := e.badge(sam)
 		want(t, e.replyAs(casey, th.ID, "Confirmed."), http.StatusCreated)
@@ -175,7 +172,6 @@ func TestMessages(t *testing.T) {
 			t.Error("status changes left no timeline rows")
 		}
 
-		needs(t, clientReads)
 		want(t, e.replyAs(casey, th.ID, "One more."), http.StatusConflict)
 		if r := e.postForm("/client/messages/"+th.ID, e.tok(casey), url.Values{"body": {"Form reply."}}); r.Code != http.StatusConflict {
 			t.Errorf("client form reply on a closed thread = %d", r.Code)
@@ -200,7 +196,6 @@ func TestMessages(t *testing.T) {
 			t.Errorf("after retracting: %+v", ms)
 		}
 
-		needs(t, clientReads)
 		r = e.replyAs(casey, th.ID, "Casey's own words.")
 		var caseyMsg struct {
 			ID string `json:"id"`

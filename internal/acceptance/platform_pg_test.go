@@ -19,12 +19,12 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-// Payments and signing through lawpay-docuseal's views, and the platform rules
-// (SPEC section 8, MOD-POR-30 to 35).
+// Payments through the core's built-in LawPay (core PRD section 8.23), signing through
+// lawpay-docuseal's view, and the platform rules (SPEC section 8, MOD-POR-30 to 35).
 
 const provider = "lawpay-docuseal"
 
-var payHref = regexp.MustCompile(`href="(/portal/lawpay-docuseal/[^"]+)"`)
+var payHref = regexp.MustCompile(`href="(/portal/(?:pay|lawpay-docuseal/[a-z]+)\?[^"]+)"`)
 
 func providerLinks(body string) []*url.URL {
 	var out []*url.URL
@@ -34,6 +34,29 @@ func providerLinks(body string) []*url.URL {
 		}
 	}
 	return out
+}
+
+// payLinks are the links to the core's pay page.
+func payLinks(body string) []*url.URL {
+	var out []*url.URL
+	for _, u := range providerLinks(body) {
+		if u.Path == "/portal/pay" {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// setUpLawPay sets up the core's built-in LawPay in Administrative > Payments with
+// synthetic values and an active trust account, as the admin does. Nothing calls
+// LawPay: the suite only opens the pay page.
+func (e *env) setUpLawPay() {
+	e.t.Helper()
+	acct, _ := e.c.Admin.Must(http.StatusCreated, "POST", "/api/v1/trust-accounts", map[string]any{"bank": "Synthetic Bank", "name": "IOLTA", "iolta": true, "last_four": "4242"}).JSON["id"].(string)
+	for k, v := range map[string]string{"lawpay.secret_key": "synthetic-secret", "lawpay.public_key": "synthetic-public", "lawpay.operating_account": "synthetic-op",
+		"lawpay.trust_account": "synthetic-trust", "lawpay.core_trust_account": acct} {
+		e.c.Admin.Must(http.StatusOK, "PATCH", "/api/v1/settings/"+k, map[string]any{"value": v})
+	}
 }
 
 // superDB opens the suite's database as the test server's superuser (the
@@ -94,9 +117,8 @@ func onlyModuleKeys(d *sql.DB, table, stmt string, args ...any) error {
 }
 
 // installProvider installs the lawpay-docuseal fixture (testdata/lawpay-docuseal)
-// signed with its own trusted key, its client tabs held back until CORE-10 (its
-// pending.yaml). It answers no pages; client-portal only reads its views and links to
-// its tabs.
+// signed with its own trusted key. It answers no pages; client-portal only reads its
+// signature_requests view and links to its sign tab.
 func (e *env) installProvider() *sql.DB {
 	e.t.Helper()
 	files, err := modulekit.ReadDir("testdata/lawpay-docuseal")
@@ -121,14 +143,16 @@ func (e *env) installProvider() *sql.DB {
 func TestPaymentsAndSigning(t *testing.T) {
 	e := newEnv(t)
 	pages := []string{"/client/home", "/client/documents", "/client/invoices", "/client/account", "/client/messages"}
+	inv := e.invoice(e.m1, "sent")
 
 	t.Run("MOD-POR-30", func(t *testing.T) {
-		needs(t, clientReads, "CORE-10")
+		// Payments not set up and lawpay-docuseal absent: no Pay, deposit or Sign, and
+		// every page loads.
 		e.setActive(casey, e.m1)
 		for _, path := range pages {
 			r := e.get(path, e.tok(casey))
 			if r.Code != http.StatusOK {
-				t.Errorf("%s with lawpay-docuseal absent = %d", path, r.Code)
+				t.Errorf("%s with payments off = %d", path, r.Code)
 				continue
 			}
 			if links := providerLinks(r.Body); len(links) != 0 {
@@ -136,17 +160,73 @@ func TestPaymentsAndSigning(t *testing.T) {
 			}
 			lacks(t, r.Body, ">Pay<", "Make a deposit", ">Sign<")
 		}
+		// The core's LawPay set up: Pay and Make a deposit come from the core with
+		// lawpay-docuseal still absent, and Sign stays off.
+		e.setUpLawPay()
+		for _, path := range pages {
+			r := e.get(path, e.tok(casey))
+			want(t, r, http.StatusOK)
+			for _, u := range providerLinks(r.Body) {
+				if u.Path != "/portal/pay" {
+					t.Errorf("%s links to %v", path, u)
+				}
+			}
+			lacks(t, r.Body, ">Sign<")
+		}
+		has(t, e.get("/client/invoices", e.tok(casey)).Body, ">Pay<")
+		has(t, e.get("/client/home", e.tok(casey)).Body, "Make a deposit")
+	})
+
+	t.Run("MOD-POR-31", func(t *testing.T) {
+		e.setActive(casey, e.m1)
+		r := e.get("/client/invoices", e.tok(casey))
+		want(t, r, http.StatusOK)
+		links := payLinks(r.Body)
+		if len(links) != 1 {
+			t.Fatalf("pay links %v", links)
+		}
+		q := links[0].Query()
+		if q.Get("matter_id") != e.m1 || q.Get("return_to") != "/portal/client-portal/invoices?invoice_id="+inv || q.Has("purpose") || q.Has("invoice_id") {
+			t.Errorf("Pay opens %s", links[0])
+		}
+		// Listing the invoices with Pay didn't mark the invoice viewed.
+		if s := e.c.Attorney.Must(http.StatusOK, "GET", "/api/v1/invoices/"+inv, nil).JSON["status"]; s != "sent" {
+			t.Errorf("the invoice is %v after Casey listed invoices, want sent", s)
+		}
+		// The core opens its pay page for Casey's own session on that link.
+		if r := e.c.As(casey).Do("GET", links[0].String(), nil); r.Code != http.StatusOK || !strings.Contains(r.Body, "Deposit to trust") {
+			t.Errorf("the core's pay page for Casey = %d", r.Code)
+		}
+		// A replenishment request on M1 starts the dashboard's deposit from it.
+		rq, _ := e.c.Attorney.Must(http.StatusCreated, "POST", "/api/v1/trust-replenishment-requests", map[string]any{"matter_id": e.m1, "client_id": e.cCasey,
+			"amount_requested_cents": 90000, "message": "For the appraisal."}).JSON["id"].(string)
+		home := e.get("/client/home", e.tok(casey))
+		has(t, home.Body, "For the appraisal.")
+		var dep *url.URL
+		for _, u := range payLinks(home.Body) {
+			if u.Query().Get("replenishment_request_id") == rq {
+				dep = u
+			}
+		}
+		if dep == nil || dep.Query().Get("matter_id") != e.m1 || dep.Query().Get("return_to") != "/portal/client-portal/home" {
+			t.Fatalf("replenishment deposit link %v in %v", dep, payLinks(home.Body))
+		}
+		if r := e.c.As(casey).Do("GET", dep.String(), nil); r.Code != http.StatusOK {
+			t.Errorf("the core's pay page for the replenishment = %d", r.Code)
+		}
+		// Drew, no party on M1, gets no pay page for it.
+		if r := e.c.As(drew).Do("GET", dep.String(), nil); r.Code != http.StatusNotFound && r.Code != http.StatusForbidden {
+			t.Errorf("Drew's pay page for M1 = %d", r.Code)
+		}
 	})
 
 	db := e.installProvider()
-	inv := e.invoice(e.m1, "sent")
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(q, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	exec(`INSERT INTO invoice_payability_rows (invoice_id, payable) VALUES ($1, true)`, inv)
 	exec(`INSERT INTO signature_requests_rows (signing_request_id, file_id, matter_id, signer_contact_id, status) VALUES ('sr-casey', $1, $2, $3, 'awaiting_client'), ('sr-jordan', $4, $5, $6, 'awaiting_client')`,
 		e.f1Shared, e.m1, e.cCasey, e.f3, e.m3, e.cJordan)
 	// The core serves the fixture's published view to client-portal, which was granted
@@ -155,33 +235,7 @@ func TestPaymentsAndSigning(t *testing.T) {
 		t.Fatalf("signature_requests through the core for Sam: %d %s", r.Code, r.Body)
 	}
 
-	t.Run("MOD-POR-31", func(t *testing.T) {
-		// Besides the CORE items: the core resolves a published view's invoice ids
-		// through core.invoices, which billing (it keeps invoices in billing_records)
-		// never fills, so invoice_payability reads nothing on the core main.
-		needs(t, clientReads, "CORE-10", "CORE-09", "invoice views (core.invoices is empty; on no CORE item yet)")
-		if r := e.coreGet("/api/v1/modules/"+provider+"/views/invoice_payability?record_id="+inv, e.tok(sam)); !strings.Contains(r.Body, inv) {
-			t.Fatalf("invoice_payability through the core for Sam: %d %s", r.Code, r.Body)
-		}
-		e.setActive(casey, e.m1)
-		r := e.get("/client/invoices", e.tok(casey))
-		want(t, r, http.StatusOK)
-		links := providerLinks(r.Body)
-		if len(links) != 1 {
-			t.Fatalf("pay links %v", links)
-		}
-		q := links[0].Query()
-		if links[0].Path != "/portal/lawpay-docuseal/pay" || q.Get("purpose") != "invoice_pay" || q.Get("invoice_id") != inv {
-			t.Errorf("Pay opens %s", links[0])
-		}
-		exec(`UPDATE invoice_payability_rows SET payable = false WHERE invoice_id = $1`, inv)
-		if links := providerLinks(e.get("/client/invoices", e.tok(casey)).Body); len(links) != 0 {
-			t.Errorf("Pay shows with payable false: %v", links)
-		}
-	})
-
 	t.Run("MOD-POR-32", func(t *testing.T) {
-		needs(t, clientReads, "CORE-10", "CORE-09")
 		e.setActive(casey, e.m1)
 		links := providerLinks(e.get("/client/documents", e.tok(casey)).Body)
 		if len(links) != 1 || links[0].Path != "/portal/lawpay-docuseal/sign" || links[0].Query().Get("signing_request_id") != "sr-casey" {

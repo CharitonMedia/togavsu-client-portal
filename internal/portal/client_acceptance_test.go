@@ -27,10 +27,8 @@ func TestClientPortal(t *testing.T) {
 		want(t, r, http.StatusOK)
 		has(t, r.Body, `data-matter="`+e.m2.ID+`"`, e.f2.Name)
 
-		e.fc.Provider = fakecore.Provider{Installed: true,
-			InvoicePay: []map[string]any{{"invoice_id": e.i1.ID, "payable": true}},
-			MatterPay:  []map[string]any{{"matter_id": e.m1.ID, "trust_deposits_enabled": true}, {"matter_id": e.m3.ID, "trust_deposits_enabled": true}}}
-		defer func() { e.fc.Provider = fakecore.Provider{} }()
+		e.fc.Payments = fakecore.Payments{Ready: true}
+		defer func() { e.fc.Payments = fakecore.Payments{} }()
 		casey := e.tok(e.casey)
 		docs := e.get("/client/documents", casey)
 		want(t, docs, http.StatusOK)
@@ -41,12 +39,12 @@ func TestClientPortal(t *testing.T) {
 		invs := e.get("/client/invoices", casey)
 		want(t, invs, http.StatusOK)
 		has(t, invs.Body, e.i1.Number)
-		lacks(t, invs.Body, "/portal/lawpay-docuseal/pay")
+		lacks(t, invs.Body, "/portal/pay?")
 		if !strings.Contains(invs.Body, `class="button pay" href="/m/client-portal/client/pick-matter?`) {
 			t.Error("Pay without a chosen matter doesn't open the picker")
 		}
 		home := e.get("/client/home", casey)
-		lacks(t, home.Body, "/portal/lawpay-docuseal/pay")
+		lacks(t, home.Body, "/portal/pay?")
 		has(t, home.Body, "/client/pick-matter?")
 		up := e.upload(casey, "", "a.pdf", []byte("%PDF-1.7"))
 		want(t, up, http.StatusBadRequest)
@@ -64,9 +62,9 @@ func TestClientPortal(t *testing.T) {
 		docs = e.get("/client/documents", next)
 		has(t, docs.Body, `data-matter="`+e.m1.ID+`"`)
 		invs = e.get("/client/invoices", next)
-		has(t, invs.Body, "/portal/lawpay-docuseal/pay?")
+		has(t, invs.Body, "/portal/pay?")
 		home = e.get("/client/home", next)
-		has(t, home.Body, "/portal/lawpay-docuseal/pay?", "trust_deposit", "matter_id="+e.m1.ID)
+		has(t, home.Body, "/portal/pay?matter_id="+e.m1.ID)
 		has(t, e.get("/client/messages", next).Body, `name="matter_id" value="`+e.m1.ID+`"`)
 	})
 

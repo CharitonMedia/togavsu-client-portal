@@ -27,9 +27,16 @@ license "Same as Togavsu" (see LICENSE). The full specification is in
 - **Uploads**: content-sniffed types (PDF, Word, Excel, text, images, HEIC), at most
   `upload_max_file_mb` per file, 100 files or 2 GB per matter in 24 hours, 90 uploads
   per client in 5 minutes. A refused upload leaves no file record.
-- **Payments and signing** come from the lawpay-docuseal module's published views. When
-  that module is missing or its scopes are declined, no Pay, deposit or Sign control
-  shows and every page still works.
+- **Payments** go through Togavsu's own LawPay page (`/portal/pay`). Pay on an open
+  invoice and Make a deposit open it for the active matter, with the trust replenishment
+  request when there is one, and it sends the client back to the portal. Money goes to
+  trust and staff apply it from the matter's billing. The controls show only when the
+  core says the matter can take a deposit (`GET /api/v1/matters/{id}/payability`, set
+  up in Administrative > Payments). Listing invoices never calls the core's invoice
+  payability, which would mark a sent invoice viewed.
+- **Signing** comes from the lawpay-docuseal module's `signature_requests` view. When
+  that module is missing or its scope is declined, no Sign control shows and every page
+  still works.
 - **Agents**: every page action has a JSON endpoint under `/api/`, listed at
   `/api/openapi.json`.
 
@@ -94,7 +101,7 @@ skip, except under CI, where they fail. Two suites use it:
   (`needs CORE-NN`), so the suite turns green criterion by criterion as module-core
   lands. The suite installs the package the package command builds: the pending parts
   the pinned core refuses held back (see Packaging and signing). Its lawpay-docuseal
-  fixture has its own `pending.yaml` for its two client tabs (CORE-10).
+  fixture publishes only the `signature_requests` view and the sign tab.
 - `internal/portal` runs every criterion against `internal/fakecore`, which serves the
   core API operations the module calls, including the module-core items, with the
   core's access rules. It creates a database named `togavsu_client_portal` and a role
@@ -125,22 +132,9 @@ tunables.
 The package directory is the full package: the manifest and migrations as the SPEC
 defines them, including the fields and scopes that wait on core items, plus
 `package/pending.yaml`. Each pending entry names one part (a manifest field path or a
-scope), the CORE item it waits on and one line on what it does. Today it holds back:
-
-| Part | CORE item |
-| --- | --- |
-| `client_home` | CORE-10 |
-| the five client tabs (`tabs[placement=client]`, Dashboard to Account) | CORE-10 |
-| `tabs[*].params` | CORE-10 |
-| `sidebar[*].section`, `icon`, `order`, `badge` | CORE-08 |
-| `notifications` | CORE-03 |
-| scope `users:directory` | CORE-19 |
-| scope `firm:read` | CORE-18 |
-| scope `mail:send` | CORE-04 |
-| scopes `client_access:read`, `client_access:write` | CORE-14 |
-
-No migration waits on a core item. Pending paths name the manifest as written, and the
-one entry `tabs[placement=client]` selects every client tab wherever it sits in `tabs`.
+scope), the CORE item it waits on and one line on what it does. The pinned core accepts
+every part today, so the list is empty. Pending paths name the manifest as written; an
+entry `tabs[placement=client]` would select every client tab wherever it sits in `tabs`.
 
 ```sh
 go run ./cmd/client-portal package -key signing.key -out client-portal.signed.json
