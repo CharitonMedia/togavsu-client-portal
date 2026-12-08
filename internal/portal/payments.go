@@ -97,7 +97,7 @@ func (s *Server) depositsEnabled(ctx context.Context, v *viewer, matter string) 
 // list already holds, because the core's per-invoice payability read marks a sent
 // invoice viewed when a client calls it, and listing must not.
 func invoicePayable(in Invoice) bool {
-	return (in.Status == "sent" || in.Status == "viewed") && in.BalanceDueCents > 0
+	return (in.Status == "sent" || in.Status == "viewed") && in.BalanceDueCents > int64(zero)
 }
 
 // signatures lists, per file, the signature requests whose signer is the viewer's own
