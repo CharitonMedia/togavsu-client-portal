@@ -1,6 +1,5 @@
-# Client Portal: the client's own screens, the staff Messages inbox and the Portal
-# access panel. pending.yaml beside this file names each field and scope that needs an
-# item of the module API update (docs/modules/CORE-CHANGES.md in the core repository).
+# Client Portal for Togavsu: the client's screens, plus the staff side of client messages
+# and portal sign-ins.
 id: client-portal
 name: Client Portal
 version: "1.0.0"
@@ -36,7 +35,7 @@ permissions:
   - scope: profile:write
     reason: Save the client's own contact detail changes.
   - scope: firm:read
-    reason: Firm name, phone, email and client portal colors.
+    reason: Show the firm's name, phone, email, and portal colors.
   - scope: events:write
     reason: Put message and document activity on the case timeline.
   - scope: notifications:write
@@ -46,7 +45,7 @@ permissions:
   - scope: client_access:read
     reason: Show each client's portal status on the matter.
   - scope: client_access:write
-    reason: Grant, resend, reset and turn off portal access.
+    reason: Create a client's portal sign-in, and later reset it or turn it off.
   - scope: views:lawpay-docuseal.signature_requests:read
     required: false
     reason: List documents waiting for the client's signature.
@@ -189,8 +188,8 @@ help:
       keywords: [portal, client, sign in]
       covers: [/modules/client-portal/tabs/inbox]
       body: |
-        The client portal is the only part of Togavsu a client ever sees. A client signs
-        in at the normal sign-in page and lands on their portal Dashboard.
+        A client signs in at the normal sign-in page and lands on their portal
+        Dashboard.
 
         **What clients see.** Only matters where they are a client party, newest first:
 
@@ -199,23 +198,23 @@ help:
           next appointment.
         - **Documents**: files staff shared with the client. Clients can upload files
           to a matter and download everything as one zip.
-        - **Invoices**: sent, viewed and paid invoices. Opening one marks it viewed.
+        - **Invoices**: sent, viewed, and paid invoices. Opening one marks it viewed.
           **Pay** on an invoice with a balance due, and **Make a deposit** on the
           Dashboard and Account pages, open Togavsu's secure LawPay page. The money
-          goes to the client's trust account on that matter; apply trust to the
-          invoice from the matter's billing. Pay shows only when
+          goes into the client's trust account on that matter; staff apply it to the
+          invoice from the matter's billing. Pay shows only once
           **Administrative > Payments** is set up.
         - **Messages**: conversations with the firm about one matter.
         - **Account**: their contact details and a link to change their password.
 
         A closed matter stays in the portal for the number of days set in
-        **Settings > Security > Client access after close**, then the client sees
-        "access ended" with the firm's phone and email.
+        **Administrative > Security > Client Access After a Matter Closes** (14 by
+        default), then the client sees "access ended" with the firm's phone and email.
 
         **Where staff find it.** **Communications > Messages** in the sidebar is the
         firm-wide inbox. Each matter has a **Messages** tab and a **Portal access**
-        panel. Upload limits, the longest message and client email notices are set in
-        **Admin > Modules and marketplace > Client Portal > Settings**.
+        panel. Upload limits, the longest message, and client email notices are set on
+        the Client Portal card under **Administrative > Modules and marketplace**.
     - id: messages
       title: Client messages
       keywords: [message, inbox, unread, thread, attach]
@@ -256,8 +255,9 @@ help:
           can try again.
         - **Temporary password** sets a new temporary password and shows it to you
           once, to read to the client by phone. Their old sessions end.
-        - **Turn off** stops the client signing in. **Turn on** lets them back in.
-          Neither changes the contact or the matters.
+        - **Turn off** blocks the client from signing in until someone presses
+          **Turn on**. The contact and the matters stay as they were.
 
-        A client always sets a new password at their next sign-in. A person who also
-        has a staff sign-in can't be given portal access here.
+        After **Send portal access** or **Temporary password**, the client sets a new
+        password at the next sign-in. A person who also has a staff sign-in can't be
+        given portal access here.
