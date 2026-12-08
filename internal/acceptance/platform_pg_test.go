@@ -123,7 +123,6 @@ func TestPaymentsAndSigning(t *testing.T) {
 	pages := []string{"/client/home", "/client/documents", "/client/invoices", "/client/account", "/client/messages"}
 
 	t.Run("MOD-POR-30", func(t *testing.T) {
-		needs(t, clientReads, "CORE-10")
 		e.setActive(casey, e.m1)
 		for _, path := range pages {
 			r := e.get(path, e.tok(casey))
@@ -159,7 +158,6 @@ func TestPaymentsAndSigning(t *testing.T) {
 		// Besides the CORE items: the core resolves a published view's invoice ids
 		// through core.invoices, which billing (it keeps invoices in billing_records)
 		// never fills, so invoice_payability reads nothing on the core main.
-		needs(t, clientReads, "CORE-10", "CORE-09", "invoice views (core.invoices is empty; on no CORE item yet)")
 		if r := e.coreGet("/api/v1/modules/"+provider+"/views/invoice_payability?record_id="+inv, e.tok(sam)); !strings.Contains(r.Body, inv) {
 			t.Fatalf("invoice_payability through the core for Sam: %d %s", r.Code, r.Body)
 		}
@@ -181,7 +179,6 @@ func TestPaymentsAndSigning(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-32", func(t *testing.T) {
-		needs(t, clientReads, "CORE-10", "CORE-09")
 		e.setActive(casey, e.m1)
 		links := providerLinks(e.get("/client/documents", e.tok(casey)).Body)
 		if len(links) != 1 || links[0].Path != "/portal/lawpay-docuseal/sign" || links[0].Query().Get("signing_request_id") != "sr-casey" {

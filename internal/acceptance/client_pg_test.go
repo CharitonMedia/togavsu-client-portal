@@ -3,6 +3,7 @@ package acceptance_test
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
@@ -18,7 +19,6 @@ func TestClientPortal(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("MOD-POR-13", func(t *testing.T) {
-		needs(t, clientReads, "CORE-10")
 		r := e.get("/client/documents", e.tok(drew))
 		want(t, r, http.StatusOK)
 		has(t, r.Body, `data-matter="`+e.m2+`"`, "Drew deed.pdf")
@@ -46,7 +46,6 @@ func TestClientPortal(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-14", func(t *testing.T) {
-		needs(t, clientReads)
 		second := e.file(e.m1, "Inventory.pdf", true, false)
 		e.setActive(casey, e.m1)
 		tok := e.tok(casey)
@@ -69,28 +68,27 @@ func TestClientPortal(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-15", func(t *testing.T) {
-		needs(t, clientReads, "CORE-12", "CORE-15")
 		e.setActive(casey, e.m1)
 		e.startThread(sam, e.m1, e.cCasey, "Hello", "Your inventory is ready.")
 		sent := e.invoice(e.m1, "sent")
 		e.c.Attorney.Must(http.StatusCreated, "POST", "/api/v1/calendar-events", map[string]any{"matter_id": e.m1, "title": "Signing meeting",
-			"kind": "client_meeting", "start": time.Now().Add(72 * time.Hour).UTC().Format(time.RFC3339), "end": time.Now().Add(73 * time.Hour).UTC().Format(time.RFC3339)})
+			"kind": "client_meeting", "starts_at": time.Now().Add(72 * time.Hour).UTC().Format(time.RFC3339), "ends_at": time.Now().Add(73 * time.Hour).UTC().Format(time.RFC3339)})
 		home := e.get("/client/home", e.tok(casey))
 		want(t, home, http.StatusOK)
-		has(t, home.Body, `data-unread="1"`, "data-balance=", "data-trust=", "Signing meeting", e.invoiceNumber(sent))
+		due := e.c.Attorney.Must(http.StatusOK, "GET", "/api/v1/invoices/"+sent, nil).JSON["balance_due_cents"]
+		has(t, home.Body, `data-unread="1"`, fmt.Sprintf(`data-balance="%v"`, due), "data-trust=", "Signing meeting")
 	})
 
 	t.Run("MOD-POR-16", func(t *testing.T) {
-		needs(t, clientReads, "CORE-13")
 		tok := e.tok(casey)
-		r := e.postForm("/client/account", tok, url.Values{"email": {"cleo@client.example"}, "phone": {"555-0142"}, "city": {"Springfield"}})
+		r := e.postForm("/client/account", tok, url.Values{"email": {"cleo@client.example"}, "phone": {"+12025550142"}, "line1": {"123 Main St"}, "city": {"Springfield"}})
 		want(t, r, http.StatusOK)
-		has(t, r.Body, `value="555-0142"`)
+		has(t, r.Body, `12025550142`)
 		phones := e.c.Admin.Must(http.StatusOK, "GET", "/api/v1/contact-phones?contact_id="+e.cCasey, nil)
 		if !strings.Contains(phones.Body, "effective_to") {
 			t.Errorf("the old number kept no end date: %s", phones.Body)
 		}
-		if n := e.c.Count(`SELECT COUNT(*) FROM core.events WHERE action = 'contact.updated' AND actor_user_id = $1`, e.c.Client.ID); n == 0 {
+		if n := e.c.Count(`SELECT COUNT(*) FROM core.events WHERE action = 'contact.updated' AND actor_kind = 'client' AND actor_id = $1`, e.c.Client.ID); n == 0 {
 			t.Error("no timeline row with Casey as the actor")
 		}
 		want(t, e.postForm("/client/account", tok, url.Values{"email": {"not-an-address"}}), http.StatusBadRequest)
@@ -134,7 +132,6 @@ func TestClientUploads(t *testing.T) {
 	tok := func() string { return e.tok(casey) }
 
 	t.Run("MOD-POR-17", func(t *testing.T) {
-		needs(t, clientReads, "CORE-16")
 		names := []string{"Scan.pdf", "Photo.jpg", "IMG_0042.HEIC", "Letter.docx", "Budget.xlsx"}
 		data := [][]byte{pdfBytes, jpegBytes, heicBytes, docxBytes, xlsxBytes}
 		for i, name := range names {
@@ -157,10 +154,12 @@ func TestClientUploads(t *testing.T) {
 		if r := e.c.Tab(sam, ID, "inbox", ""); r.Code != http.StatusOK {
 			t.Errorf("staff inbox after uploads = %d", r.Code)
 		}
+		// The responsible attorney hears of the uploads through the core's notices,
+		// under the module's own kind.
+		has(t, e.c.Attorney.Must(http.StatusOK, "GET", "/api/v1/notifications", nil).Body, "client-portal.client_upload")
 	})
 
 	t.Run("MOD-POR-18", func(t *testing.T) {
-		needs(t, clientReads)
 		before := len(e.files(e.m1))
 		r := e.upload(tok(), e.m1, "invoice.pdf", exeBytes)
 		want(t, r, http.StatusBadRequest)
@@ -174,7 +173,6 @@ func TestClientUploads(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-19", func(t *testing.T) {
-		needs(t, clientReads)
 		before := len(e.files(e.m3))
 		q := url.Values{"name": {"huge.pdf"}, "size": {strconv.Itoa(251 << 20)}, "matter_id": {e.m3}}
 		want(t, e.do(http.MethodPost, "/client/upload?"+q.Encode(), tok(), pdfBytes, "application/octet-stream"), http.StatusRequestEntityTooLarge)
@@ -184,7 +182,7 @@ func TestClientUploads(t *testing.T) {
 		want(t, e.upload(tok(), e.m3, "two.pdf", pdfBytes), http.StatusCreated)
 		r := e.upload(tok(), e.m3, "three.pdf", pdfBytes)
 		want(t, r, http.StatusRequestEntityTooLarge)
-		has(t, r.Body, "That&#39;s as much as this portal accepts in a day.")
+		has(t, r.Body, "That's as much as this portal accepts in a day.")
 		e.settings(map[string]string{"upload_daily_files": "100", "upload_rate_per_5min": "3"})
 		e.advance(10 * time.Minute)
 		for i := 0; i < 3; i++ {
@@ -198,10 +196,10 @@ func TestClientUploads(t *testing.T) {
 		if n := len(e.files(e.m3)); n != before+2 {
 			t.Errorf("M3 has %d new file records, want 2", n-before)
 		}
+		e.settings(map[string]string{"upload_rate_per_5min": "90"})
 	})
 
 	t.Run("MOD-POR-20", func(t *testing.T) {
-		needs(t, clientReads)
 		e.advance(10 * time.Minute)
 		landed := 0
 		var failed []string
@@ -222,7 +220,6 @@ func TestClientUploads(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-21", func(t *testing.T) {
-		needs(t, clientReads, "CORE-09")
 		r := e.postJSON("/api/archives", tok(), map[string]string{"matter_id": e.m1})
 		want(t, r, http.StatusOK)
 		zr, err := zip.NewReader(bytes.NewReader([]byte(r.Body)), int64(len(r.Body)))

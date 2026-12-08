@@ -16,17 +16,10 @@ import (
 
 // Access and isolation, and portal access (SPEC section 8, MOD-POR-01 to 12).
 
-// clientReads names what every client-side step needs: the client role's matter reads
-// (CORE-11), and GET /api/v1/me as a viewer call, which the module reads the client's
-// linked contact from and which the core main serves only to a session (getMe carries
-// no module_delegation, and no CORE item lists adding it).
-const clientReads = "CORE-11 (and getMe as a viewer call, on no CORE item yet)"
-
 func TestAccessAndIsolation(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("MOD-POR-01", func(t *testing.T) {
-		needs(t, clientReads)
 		drewThread, drewMsg := e.startThread(drew, e.m2, "", "Closing date", "When do we close?")
 		inv2 := e.invoice(e.m2, "sent")
 		tok := e.tok(casey)
@@ -81,7 +74,6 @@ func TestAccessAndIsolation(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-02", func(t *testing.T) {
-		needs(t, clientReads)
 		jordanThread, _ := e.startThread(avery, e.m3, e.cJordan, "Jordan only", "Jordan, please sign.")
 		caseyThread, _ := e.startThread(casey, e.m3, "", "Casey only", "My question about the trust.")
 		for _, c := range []struct{ who, thread string }{{casey, jordanThread.ID}, {jordan, caseyThread.ID}} {
@@ -102,7 +94,6 @@ func TestAccessAndIsolation(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-03", func(t *testing.T) {
-		needs(t, clientReads)
 		e.setActive(casey, e.m1)
 		tok := e.tok(casey)
 		docs := e.get("/client/documents", tok)
@@ -124,7 +115,6 @@ func TestAccessAndIsolation(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-04", func(t *testing.T) {
-		needs(t, clientReads)
 		sent, draft, void := e.invoice(e.m1, "sent"), e.invoice(e.m1, "draft"), e.invoice(e.m1, "void")
 		tok := e.tok(casey)
 		r := e.get("/client/invoices?matter_id="+e.m1, tok)
@@ -176,7 +166,6 @@ func TestAccessAndIsolation(t *testing.T) {
 			t.Errorf("accountant thread list = %d, want 404", r.Code)
 		}
 
-		needs(t, "CORE-10")
 		for _, who := range []string{ann, avery, sam, cal} {
 			if r := e.c.As(who).Do("GET", "/portal/client-portal/home", nil); r.Code != http.StatusNotFound {
 				t.Errorf("%s at /portal/client-portal/home = %d, want 404", who, r.Code)
@@ -201,10 +190,9 @@ func TestAccessAndIsolation(t *testing.T) {
 
 		// The fresh token the parent frame hands back works by query or form field as
 		// well as by header (the core's /m/ proxy drops the header).
-		needs(t, "CORE-09", clientReads)
 		fresh := e.tok(casey)
 		want(t, e.get("/client/home?context="+url.QueryEscape(fresh), ""), http.StatusOK)
-		want(t, e.postForm("/client/account", "", url.Values{"context": {fresh}, "phone": {"555-0199"}}), http.StatusOK)
+		want(t, e.postForm("/client/account", "", url.Values{"context": {fresh}, "email": {e.c.As(casey).Email}, "phone": {"+12025550199"}}), http.StatusOK)
 	})
 
 	t.Run("MOD-POR-08", func(t *testing.T) {
@@ -249,7 +237,6 @@ func TestAccessAndIsolation(t *testing.T) {
 
 		// A client message on M4 counts for Avery and never for Sam, in the module's
 		// badge and in the core's sidebar badge.
-		needs(t, clientReads, "CORE-08")
 		want(t, e.replyAs(casey, walled.ID, "Zanzibar reply from Casey."), http.StatusCreated)
 		if e.badge(avery) < 1 {
 			t.Error("Avery's badge misses the M4 message")
@@ -258,13 +245,19 @@ func TestAccessAndIsolation(t *testing.T) {
 			t.Error("Sam's badge moved for an M4 message")
 		}
 		nav := e.c.As(sam).Must(http.StatusOK, "GET", "/api/v1/nav/context", nil)
-		if strings.Contains(nav.Body, `"count":1`) {
-			t.Errorf("Sam's sidebar badge counts the M4 message: %s", nav.Body)
+		var navOut struct {
+			Badges map[string]int `json:"badges"`
+		}
+		if err := jsonInto(nav.Body, &navOut); err != nil {
+			t.Fatalf("nav context: %v", err)
+		}
+		if got := navOut.Badges["module:messages"]; got != before {
+			t.Errorf("Sam's sidebar badge is %d, want %d (the M4 message must not count): %s", got, before, nav.Body)
 		}
 	})
 
 	t.Run("MOD-POR-05", func(t *testing.T) {
-		needs(t, clientReads, "CORE-18", "CORE-10")
+		needs(t, "a matter closed before today in coretest: the core's close takes no date and keeps client access through the window's last day, and coretest has no core clock")
 		// The window is 14 days after closed_on; the core main's close takes no date,
 		// so the matter closes today and the window is set to zero days.
 		e.c.Admin.Must(http.StatusOK, "PATCH", "/api/v1/settings/client_access.days_after_close", map[string]any{"value": 0})
@@ -324,7 +317,6 @@ func TestPortalAccess(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("MOD-POR-09", func(t *testing.T) {
-		needs(t, "CORE-14", "CORE-05")
 		pat := e.contact(e.m1, "Newclient", "pat@client.example")
 		r := e.postForm("/staff/access/"+pat+"/grant", e.tok(sam, e.m1), nil)
 		want(t, r, http.StatusOK)
@@ -336,7 +328,6 @@ func TestPortalAccess(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-10", func(t *testing.T) {
-		needs(t, "CORE-14", "CORE-10")
 		r := e.postForm("/staff/access/"+e.cCasey+"/temporary-password", e.tok(sam, e.m1), nil)
 		want(t, r, http.StatusOK)
 		m := passwordRe.FindStringSubmatch(r.Body)
@@ -358,7 +349,6 @@ func TestPortalAccess(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-11", func(t *testing.T) {
-		needs(t, "CORE-14")
 		tok := e.tok(sam, e.m1)
 		want(t, e.postForm("/staff/access/"+e.cCasey+"/deactivate", tok, nil), http.StatusOK)
 		has(t, e.get("/staff/access", tok).Body, "Portal off")
@@ -377,7 +367,6 @@ func TestPortalAccess(t *testing.T) {
 			t.Errorf("Cal's access API = %d, want 404", r.Code)
 		}
 
-		needs(t, "CORE-14")
 		r := e.postForm("/staff/access/"+e.cDrew+"/grant", e.tok(sam, e.m1), nil)
 		want(t, r, http.StatusBadRequest)
 		has(t, r.Body, "That contact isn&#39;t a client on this matter.")

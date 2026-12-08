@@ -630,7 +630,7 @@ func (s *Server) notifyTeam(ctx context.Context, v *viewer, t Thread, msg Messag
 	if me, err := s.me(ctx, v); err == nil && me.Name != "" {
 		name = me.Name
 	}
-	body := map[string]any{"kind": "client_message", "title": name + " sent a portal message",
+	body := map[string]any{"kind": ID + ".client_message", "title": name + " sent a portal message",
 		"link":     "/modules/" + ID + "/tabs/messages?matter_id=" + t.MatterID + "&thread_id=" + t.ID,
 		"audience": "matter_team", "matter_id": t.MatterID}
 	if err := s.api.Post(ctx, "", "/api/v1/notifications", body, nil); err != nil {

@@ -1215,7 +1215,7 @@ func (c *Core) createEvent(w http.ResponseWriter, r *http.Request, p principal) 
 
 var declaredKinds = map[string][]string{"client_message": {"in_app", "email"}, "client_upload": {"in_app"}}
 
-// createNotification is CORE-03: a module's own kinds, audience matter_team on a
+// createNotification is CORE-03: a module's own kinds as {module_id}.{kind}, audience matter_team on a
 // service call, walls dropping excluded recipients, email by each kind's default.
 func (c *Core) createNotification(w http.ResponseWriter, r *http.Request, p principal) {
 	var in struct {
@@ -1226,9 +1226,11 @@ func (c *Core) createNotification(w http.ResponseWriter, r *http.Request, p prin
 		MatterID string `json:"matter_id"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&in)
-	kind := strings.TrimPrefix(in.Kind, p.module+".")
+	// As the core: a module token sends only its declared kinds, named
+	// {module_id}.{kind}; a bare kind is refused.
+	kind, prefixed := strings.CutPrefix(in.Kind, p.module+".")
 	chans, ok := declaredKinds[kind]
-	if !ok || in.Title == "" || len(in.Title) > maxTitleChars || !(strings.HasPrefix(in.Link, "/modules/"+p.module+"/") || strings.HasPrefix(in.Link, "/portal/"+p.module+"/")) {
+	if !prefixed || !ok || in.Title == "" || len(in.Title) > maxTitleChars || !(strings.HasPrefix(in.Link, "/modules/"+p.module+"/") || strings.HasPrefix(in.Link, "/portal/"+p.module+"/")) {
 		problem(w, http.StatusBadRequest, "validation_failed", "notification")
 		return
 	}
