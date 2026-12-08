@@ -187,6 +187,7 @@ type viewer struct {
 	matters  map[string]Matter
 	missing  map[string]bool
 	contacts map[string]Contact
+	payable  map[string]bool // the core's matter payability, by matter, for the request
 }
 
 func (v *viewer) has(roles ...string) bool {
@@ -248,7 +249,7 @@ func (s *Server) auth(r *http.Request) (*viewer, error) {
 		return nil, errNoToken
 	}
 	v := &viewer{Token: tok, UserID: out.UserID, Roles: out.Roles, matters: map[string]Matter{},
-		missing: map[string]bool{}, contacts: map[string]Contact{}}
+		missing: map[string]bool{}, contacts: map[string]Contact{}, payable: map[string]bool{}}
 	if out.MatterID != nil {
 		v.MatterID = *out.MatterID
 	}

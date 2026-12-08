@@ -8,26 +8,29 @@ import (
 	"github.com/CharitonMedia/togavsu-client-portal/internal/coreapi"
 )
 
-// Payments and signing come from the lawpay-docuseal module's published views (SPEC
-// section 7), read with the client's context token so the core applies the client's
-// access to each keyed record. When that module is missing or disabled the view read
-// answers 404; when the admin declined the optional scope, 403. Either way, and on any
-// other failure, the portal shows no Pay, Make a deposit or Sign control and every
-// page still works. The portal never decides an amount or a destination: it opens the
-// pay and sign tabs with explicit ids only.
+// Payments are the core's (core PRD section 8.23, decision of Dec 3, 2026): LawPay is
+// the core's default card processor, and a client pays through the core's own pay
+// page, /portal/pay, which owns the Hosted Fields card form, the signed session and
+// the charge. As in Unified, a client payment is always a trust deposit on one
+// matter: Pay on an invoice opens a deposit on that invoice's matter, and staff apply
+// trust to the invoice. The portal reads the core's matter payability with the
+// client's context token, so the core decides whether deposits are set up and the
+// client may pay on the matter; on any failure the portal shows no Pay or Make a
+// deposit control and every page still works. The portal never decides an amount or
+// a destination and never names a guessed matter: it links with explicit ids only.
+//
+// Signing still comes from the lawpay-docuseal module's published signature_requests
+// view (SPEC section 7), keyed to the core file record. When that module is missing
+// or disabled the view read answers 404; when the admin declined the optional scope,
+// 403. Either way the portal shows no Sign control.
 
-// Provider is the module that publishes the views and serves the pay and sign tabs.
+// Provider is the module that publishes signature_requests and serves the sign tab.
 const Provider = "lawpay-docuseal"
 
-// InvoicePayability is a row of invoice_payability.
-type InvoicePayability struct {
-	InvoiceID       string `json:"invoice_id"`
-	Payable         bool   `json:"payable"`
-	UnpayableReason string `json:"unpayable_reason"`
-	InProgressCents int64  `json:"in_progress_cents"`
-}
+// corePayPath is the core's client pay page.
+const corePayPath = "/portal/pay"
 
-// MatterPayability is a row of matter_payability.
+// MatterPayability is GET /api/v1/matters/{matter_id}/payability.
 type MatterPayability struct {
 	MatterID             string `json:"matter_id"`
 	TrustDepositsEnabled bool   `json:"trust_deposits_enabled"`
@@ -67,26 +70,34 @@ func readView[T any](ctx context.Context, s *Server, v *viewer, view string, ids
 	return out.Data, true
 }
 
-// invoicePayability maps each listed invoice to its row; an invoice with no row is not
-// payable.
-func (s *Server) invoicePayability(ctx context.Context, v *viewer, ids []string) map[string]InvoicePayability {
-	rows, _ := readView[InvoicePayability](ctx, s, v, "invoice_payability", ids)
-	out := map[string]InvoicePayability{}
-	for _, r := range rows {
-		out[r.InvoiceID] = r
-	}
-	return out
-}
-
-// depositsEnabled reports whether a client may make a trust deposit on the matter.
+// depositsEnabled reports whether the core lets the client make a trust deposit on
+// the matter: payments set up in Admin > Payments and the client a client party on
+// it. Answers are kept for the request.
 func (s *Server) depositsEnabled(ctx context.Context, v *viewer, matter string) bool {
-	rows, _ := readView[MatterPayability](ctx, s, v, "matter_payability", []string{matter})
-	for _, r := range rows {
-		if r.MatterID == matter && r.TrustDepositsEnabled {
-			return true
+	if matter == "" || !validID(matter) {
+		return false
+	}
+	if ok, seen := v.payable[matter]; seen {
+		return ok
+	}
+	var out MatterPayability
+	err := s.api.Get(ctx, v.Token, "/api/v1/matters/"+url.PathEscape(matter)+"/payability", &out)
+	if err != nil {
+		if st := coreapi.StatusOf(err); st != http.StatusNotFound && st != http.StatusForbidden && st != http.StatusConflict {
+			s.logf("client-portal: matter payability %s: %v", matter, err)
 		}
 	}
-	return false
+	ok := err == nil && out.MatterID == matter && out.TrustDepositsEnabled
+	v.payable[matter] = ok
+	return ok
+}
+
+// invoicePayable is the core's rule for an invoice a client may fund (billing
+// Invoice.Open): sent or viewed with a balance due. It is read from the invoice the
+// list already holds, because the core's per-invoice payability read marks a sent
+// invoice viewed when a client calls it, and listing must not.
+func invoicePayable(in Invoice) bool {
+	return (in.Status == "sent" || in.Status == "viewed") && in.BalanceDueCents > 0
 }
 
 // signatures lists, per file, the signature requests whose signer is the viewer's own
@@ -102,17 +113,21 @@ func (s *Server) signatures(ctx context.Context, v *viewer, contact string, file
 	return out
 }
 
-// payLink opens the provider's pay tab for one invoice, top level.
-func payLink(invoiceID string) string {
-	return portalPath(Provider, "pay", "purpose", "invoice_pay", "invoice_id", invoiceID,
-		"return_to", portalPath(ID, "invoices", "invoice_id", invoiceID))
+// payLink opens the core's pay page for a trust deposit on the invoice's own matter,
+// top level, returning to the invoice.
+func payLink(in Invoice) string {
+	return corePay(in.MatterID, "", portalPath(ID, "invoices", "invoice_id", in.ID))
 }
 
-// depositLink opens the provider's pay tab for a trust deposit on one matter; an
-// active replenishment request makes the provider charge that request's amount.
+// depositLink opens the core's pay page for a trust deposit on one matter; an active
+// replenishment request makes the core start from that request's amount.
 func depositLink(matterID, replenishmentID string) string {
-	return portalPath(Provider, "pay", "purpose", "trust_deposit", "matter_id", matterID,
-		"replenishment_request_id", replenishmentID, "return_to", portalPath(ID, "home"))
+	return corePay(matterID, replenishmentID, portalPath(ID, "home"))
+}
+
+func corePay(matterID, replenishmentID, returnTo string) string {
+	q := pairs([]string{"matter_id", matterID, "replenishment_request_id", replenishmentID, "return_to", returnTo})
+	return corePayPath + "?" + q.Encode()
 }
 
 // signLink opens the provider's sign tab for one signing request.

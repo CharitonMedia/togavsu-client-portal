@@ -12,10 +12,10 @@ import (
 	"github.com/CharitonMedia/togavsu-client-portal/internal/fakecore"
 )
 
-// Payments and signing through lawpay-docuseal's views, and the platform rules
-// (SPEC section 8, MOD-POR-30 to 35).
+// Payments through the core's built-in LawPay (core PRD section 8.23), signing through
+// lawpay-docuseal's view, and the platform rules (SPEC section 8, MOD-POR-30 to 35).
 
-var payHref = regexp.MustCompile(`href="(/portal/lawpay-docuseal/[^"]+)"`)
+var payHref = regexp.MustCompile(`href="(/portal/(?:pay|lawpay-docuseal/[a-z]+)\?[^"]+)"`)
 
 func providerLinks(body string) []*url.URL {
 	var out []*url.URL
@@ -28,21 +28,29 @@ func providerLinks(body string) []*url.URL {
 	return out
 }
 
+// payLinks are the links to the core's pay page.
+func payLinks(body string) []*url.URL {
+	var out []*url.URL
+	for _, u := range providerLinks(body) {
+		if u.Path == "/portal/pay" {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 func TestPaymentsAndSigning(t *testing.T) {
 	e := newEnv(t)
 	e.setActive(e.casey, e.m1.ID)
 	pages := []string{"/client/home", "/client/documents", "/client/invoices", "/client/invoices?invoice_id=" + e.i1.ID, "/client/account", "/client/messages"}
 
 	t.Run("MOD-POR-30", func(t *testing.T) {
-		rows := fakecore.Provider{
-			InvoicePay: []map[string]any{{"invoice_id": e.i1.ID, "payable": true}},
-			MatterPay:  []map[string]any{{"matter_id": e.m1.ID, "trust_deposits_enabled": true}},
-			Signatures: []map[string]any{{"file_id": e.f1Shared.ID, "signing_request_id": "sr-1", "matter_id": e.m1.ID, "signer_contact_id": e.cCasey.ID, "status": "awaiting_client"}},
-		}
-		absent := rows
-		declined := rows
-		declined.Installed = true
-		declined.Declined = map[string]bool{"invoice_payability": true, "matter_payability": true, "signature_requests": true}
+		sig := []map[string]any{{"file_id": e.f1Shared.ID, "signing_request_id": "sr-1", "matter_id": e.m1.ID, "signer_contact_id": e.cCasey.ID, "status": "awaiting_client"}}
+		absent := fakecore.Provider{Signatures: sig}
+		declined := fakecore.Provider{Installed: true, Signatures: sig, Declined: map[string]bool{"signature_requests": true}}
+		// Payments are the core's: with lawpay-docuseal absent or declined, Pay and
+		// Make a deposit stay, and only Sign goes.
+		e.fc.Payments = fakecore.Payments{Ready: true}
 		for name, p := range map[string]fakecore.Provider{"absent": absent, "declined": declined} {
 			e.fc.Provider = p
 			for _, path := range pages {
@@ -51,41 +59,77 @@ func TestPaymentsAndSigning(t *testing.T) {
 					t.Errorf("%s: %s = %d", name, path, r.Code)
 					continue
 				}
-				if links := providerLinks(r.Body); len(links) != 0 {
-					t.Errorf("%s: %s links to %v", name, path, links)
+				for _, u := range providerLinks(r.Body) {
+					if u.Path != "/portal/pay" {
+						t.Errorf("%s: %s links to %v", name, path, u)
+					}
 				}
-				lacks(t, r.Body, ">Pay<", "Make a deposit", ">Sign<")
+				lacks(t, r.Body, ">Sign<")
 			}
+			has(t, e.get("/client/invoices", e.tok(e.casey)).Body, ">Pay<")
+			has(t, e.get("/client/home", e.tok(e.casey)).Body, "Make a deposit")
 		}
+		// With payments not set up in Administrative > Payments, the core reports
+		// deposits off: no Pay or deposit control, and every page still loads.
+		e.fc.Payments = fakecore.Payments{}
 		e.fc.Provider = fakecore.Provider{}
+		for _, path := range pages {
+			r := e.get(path, e.tok(e.casey))
+			if r.Code != http.StatusOK {
+				t.Errorf("payments off: %s = %d", path, r.Code)
+				continue
+			}
+			if links := payLinks(r.Body); len(links) != 0 {
+				t.Errorf("payments off: %s links to %v", path, links)
+			}
+			lacks(t, r.Body, ">Pay<", "Make a deposit")
+		}
 	})
 
 	t.Run("MOD-POR-31", func(t *testing.T) {
-		e.fc.Provider = fakecore.Provider{Installed: true, InvoicePay: []map[string]any{{"invoice_id": e.i1.ID, "payable": true}}}
+		e.fc.Payments = fakecore.Payments{Ready: true}
+		defer func() { e.fc.Payments = fakecore.Payments{} }()
+		paid := e.fc.AddInvoice(e.m1.ID, "INV-PAID", "paid", 5000, 5000)
 		r := e.get("/client/invoices", e.tok(e.casey))
 		want(t, r, http.StatusOK)
-		links := providerLinks(r.Body)
-		if len(links) != 1 {
+		links := payLinks(r.Body)
+		if len(links) != 1 { // the open invoice only: the paid one has no Pay
 			t.Fatalf("pay links %v", links)
 		}
+		// Pay is a trust deposit on the invoice's own matter through the core's pay
+		// page, as in Unified; the core refuses a direct invoice payment.
 		u := links[0]
 		q := u.Query()
-		if u.Path != "/portal/lawpay-docuseal/pay" || q.Get("purpose") != "invoice_pay" || q.Get("invoice_id") != e.i1.ID ||
-			q.Get("return_to") != "/portal/client-portal/invoices?invoice_id="+e.i1.ID {
+		if q.Get("matter_id") != e.m1.ID || q.Get("return_to") != "/portal/client-portal/invoices?invoice_id="+e.i1.ID ||
+			q.Has("purpose") || q.Has("invoice_id") || q.Has("amount_cents") {
 			t.Errorf("Pay opens %s", u)
 		}
-		if !strings.Contains(r.Body, `target="_top" href="/portal/lawpay-docuseal/pay?`) {
+		if !strings.Contains(r.Body, `target="_top" href="/portal/pay?`) {
 			t.Error("Pay doesn't open at the top level")
 		}
-		e.fc.Provider.InvoicePay = []map[string]any{{"invoice_id": e.i1.ID, "payable": false}}
-		r = e.get("/client/invoices", e.tok(e.casey))
-		if links := providerLinks(r.Body); len(links) != 0 {
-			t.Errorf("Pay shows with payable false: %v", links)
+		has(t, r.Body, `data-invoice="`+paid.ID+`"`)
+		detail := e.get("/client/invoices?invoice_id="+e.i1.ID, e.tok(e.casey))
+		has(t, detail.Body, `target="_top" href="/portal/pay?matter_id=`+e.m1.ID)
+		if links := payLinks(e.get("/client/invoices?invoice_id="+paid.ID, e.tok(e.casey)).Body); len(links) != 1 {
+			t.Errorf("the paid invoice's page shows %d Pay links, want only the open invoice's row", len(links))
 		}
-		e.fc.Provider.InvoicePay = []map[string]any{{"invoice_id": e.i1.ID, "payable": false, "unpayable_reason": "in_progress"}}
-		r = e.get("/client/invoices", e.tok(e.casey))
-		has(t, r.Body, "Payment processing")
-		e.fc.Provider = fakecore.Provider{}
+
+		// A replenishment request on the active matter starts the deposit from that
+		// request, returning to the dashboard.
+		rq := fakecore.Replenishment{ID: e.fc.NewID(), MatterID: e.m1.ID, ContactID: e.cCasey.ID, AmountCents: 90000, Status: "active"}
+		e.fc.Lock(func() { e.fc.Replenishments = append(e.fc.Replenishments, rq) })
+		home := e.get("/client/home", e.tok(e.casey))
+		var dep *url.URL
+		for _, u := range payLinks(home.Body) {
+			if u.Query().Get("replenishment_request_id") == rq.ID {
+				dep = u
+			}
+		}
+		if dep == nil || dep.Query().Get("matter_id") != e.m1.ID || dep.Query().Get("return_to") != "/portal/client-portal/home" {
+			t.Errorf("replenishment deposit link %v in %v", dep, payLinks(home.Body))
+		}
+		acct := e.get("/client/account", e.tok(e.casey))
+		has(t, acct.Body, `target="_top" href="/portal/pay?matter_id=`+e.m1.ID+`&amp;return_to=`)
 	})
 
 	t.Run("MOD-POR-32", func(t *testing.T) {
