@@ -54,7 +54,7 @@ Decisions this spec fixes:
 ```yaml
 id: client-portal
 name: Client Portal
-version: "1.0.0"
+version: "1.1.0"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu/tree/main/modules/client-portal
 license: Same as Togavsu
@@ -109,6 +109,12 @@ permissions:
   - scope: views:lawpay-docuseal.signature_requests:read
     required: false
     reason: List documents waiting for the client's signature.
+  - scope: payments:read
+    required: false
+    reason: Show the client their payment plans and whether autopay is on.
+  - scope: payments:write
+    required: false
+    reason: Turn off autopay when the client asks.
 widgets:
   - id: client-messages
     title: Client messages
@@ -283,8 +289,11 @@ help:
 | POST `/api/archives` `{matter_id}` | client | Zip of every visible document on the matter |
 | GET `/api/access?matter_id=` | staff | Portal status for each client party |
 | POST `/api/access/{contact_id}/grant`, `/temporary-password`, `/deactivate`, `/reactivate` | staff | Relays to C6 |
+| GET `/api/payment-plans?matter_id=` | client | The Payment plans card: offered and running plans, next date and amount, the core's link |
+| GET `/api/autopay?matter_id=` | client | The client's invoice autopays that are on, with the cap and the charges still scheduled |
+| POST `/api/autopay/{id}/stop` | client | Turn off autopay, relayed to the core as the client |
 
-Staff pages: `/staff/inbox`, `/staff/matter-messages`, `/staff/access`, `/staff/new`, `/staff/widget`, `/staff/badge`, `/staff/search`. Client pages: `/client/home`, `/client/documents`, `/client/invoices`, `/client/messages`, `/client/account`, `/client/access-ended`. A client token on a staff page or endpoint gets 404, and so does a staff token on a client page.
+Staff pages: `/staff/inbox`, `/staff/matter-messages`, `/staff/access`, `/staff/new`, `/staff/widget`, `/staff/badge`, `/staff/search`. Client pages: `/client/home`, `/client/documents`, `/client/invoices`, `/client/messages`, `/client/account`, `/client/access-ended`, and the form POST `/client/autopay/{id}/stop`, which shows an Autopay is off page with links back. A client token on a staff page or endpoint gets 404, and so does a staff token on a client page.
 
 ## 4. Data
 
@@ -419,6 +428,11 @@ All calls carry the module token. V marks calls that also carry the viewer's con
 | GET `/api/v1/client-access?contact_id=`, POST `/api/v1/client-access`, POST `/api/v1/client-access/{user_id}/temporary-password`, `/deactivate`, `/reactivate` | client_access:read, client_access:write | V | C6 |
 | GET `/api/v1/modules/lawpay-docuseal/views/{view}?record_id=` | views:lawpay-docuseal.{view}:read | V | Section 7 |
 | PUT `/api/v1/help/modules/client-portal/pages` | help:write, granted at install | | Help pages from a running version |
+| GET `/api/v1/payments/hosted-fields` | payments:read | V | `processor`: the Payment plans card shows only plans this processor runs |
+| GET `/api/v1/payment-plans?matter_id=` | payments:read | V | The client's plans on the Dashboard (batch 3 PRD 5.11) |
+| GET `/api/v1/portal/links?kind=plan` or `kind=payment_method`, `&id=` | module token | | The core's own address for Review and authorize and Update card (CORE-42); the core answers it to modules, not clients |
+| GET `/api/v1/invoice-autopay?status=active`, GET `/api/v1/invoice-autopay/{id}` | payments:read | V | The autopay state on the Dashboard |
+| POST `/api/v1/invoice-autopay/{id}/stop` | payments:write | V | Turn off autopay as the client; 502 `autopay_cancel_failed` when LawPay didn't confirm |
 
 Timeline actions written through `POST /api/v1/events`: `client_portal.message_sent` (client-visible), `client_portal.message_viewed` (client opened staff messages; client-visible), `client_portal.file_sent_to_client` (one per attached file; client-visible), `client_portal.thread_status_changed`, `client_portal.message_retracted`. Summaries never carry message bodies.
 

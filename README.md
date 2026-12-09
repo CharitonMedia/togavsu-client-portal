@@ -4,7 +4,7 @@ A client signs in at the same Togavsu sign-in page your staff use and sees only 
 
 ## The client's five tabs
 
-- **Dashboard**: new documents, unread messages, the balance due on sent invoices, their own trust balance with any replenishment request, and their next appointment. Admins can add welcome text.
+- **Dashboard**: new documents, unread messages, the balance due on sent invoices, their own trust balance with any replenishment request, their next appointment, their payment plans, and autopay when it's on. Admins can add welcome text.
 - **Documents**: files staff shared with the client. A client downloads one at a time, or all of them as a zip with **Download all**, and uploads files to a matter.
 - **Invoices**: only sent, viewed, and paid invoices. Opening one marks it viewed.
 - **Messages**: conversations with the firm, one matter each.
@@ -22,6 +22,12 @@ Discovery, questionnaires, and Zoom meetings come from their own modules, which 
 
 Both buttons show only when the core says the matter can take a deposit (`GET /api/v1/matters/{id}/payability`), which needs **Administrative > Payments** set up. Listing invoices never calls the core's per-invoice payability check, because that check marks a sent invoice viewed.
 
+### Payment plans and autopay
+
+The Dashboard's **Payment plans** card lists the client's offered and running plans on the active matter, or on every matter when none is picked, each with its schedule and the next date and amount. An offered plan links **Review and authorize** to Togavsu's plan page (`/portal/plans/{id}`), and a running plan links **Update card** to its card page (`/portal/plans/{id}/method`). The portal asks the core for both addresses and keeps no plan of its own. The card shows only plans the firm's current payment processor runs. With a processor module that doesn't provide payment plans, the card is hidden and every other page works.
+
+When a client ticked the autopay box on Togavsu's pay page, the Dashboard says, for example, "Autopay is on, up to $5,000 per invoice", with the cap the client agreed to and the invoice charges still scheduled. **Turn off autopay** asks the core to stop it as that client, and the core cancels what LawPay still holds. If LawPay doesn't confirm the cancel, autopay stays on and the page says so. The portal has no autopay form of its own: the box is on the pay page.
+
 ### Sign needs the LawPay and DocuSeal module
 
 The **Sign** button comes from the [LawPay and DocuSeal module](https://github.com/CharitonMedia/togavsu-lawpay-docuseal)'s `signature_requests` view. Without that module, or with its optional permission under **Install it** turned down, Sign stays hidden and the rest of the portal works.
@@ -32,7 +38,7 @@ Get system mail working first. Every access email goes out as Togavsu system mai
 
 From an admin sign-in, find **Client Portal** under **Administrative > Modules and marketplace** and install it. The other route is this repository's release page: download `client-portal.signed.json` and upload it with **Install from a file**. Togavsu runs a package only when its signature matches a key the firm trusts.
 
-Sixteen permissions are required, each with its reason on the install screen. One is optional: `views:lawpay-docuseal.signature_requests:read`. Turned down, the portal hides documents waiting for the client's signature.
+Sixteen permissions are required, each with its reason on the install screen. Three are optional. Without `views:lawpay-docuseal.signature_requests:read`, the portal hides documents waiting for the client's signature. Without `payments:read`, the Dashboard shows no payment plans or autopay. Without `payments:write`, **Turn off autopay** tells the client to call the firm.
 
 The card's settings, with their defaults:
 
@@ -66,7 +72,7 @@ A client who can see a matter they aren't a party on, or another client's files,
 
 ## Message clients
 
-**Communications > Messages** is the firm-wide inbox. The count beside it is unread client messages on matters you can see. A conversation can start only on an open matter, with one client contact. There are no text messages, and the portal's emails to clients go out as Togavsu system mail.
+**Communications > Messages** is the firm-wide inbox. The count beside it is unread client messages on matters you can see. A conversation can start only on an open matter, with one client contact. Texting is a separate module. Portal messages stay the secure channel, and the portal's emails to clients go out as Togavsu system mail.
 
 - **Attach** shares a document already on the matter with the client and writes a "sent to client" line on the timeline.
 - When staff write, the client gets an email saying a message is waiting, with a portal link and none of the message text. A setting turns that email off.
