@@ -168,7 +168,7 @@ func (s *Server) portalLink(ctx context.Context, kind, plan string) string {
 
 // planCards lists the offered and running plans the core shows the client on the given
 // matters, each with its next date and amount and the core's link. ok is false when
-// plans aren't available to this client at all.
+// the core gave no processor or plan list.
 func (s *Server) planCards(ctx context.Context, v *viewer, matters []Matter) ([]PlanCard, bool) {
 	if len(matters) == 0 {
 		return nil, true
@@ -348,7 +348,7 @@ func (s *Server) stopAutopayPost(w http.ResponseWriter, r *http.Request, v *view
 }
 
 // apiPaymentPlans is GET /api/payment-plans: the Payment plans card as JSON.
-// available is false when plans aren't offered to this client right now.
+// available is false when the core gave the portal no plan list.
 func (s *Server) apiPaymentPlans(w http.ResponseWriter, r *http.Request, v *viewer) {
 	c, err := s.choose(r.Context(), v, r.URL.Query().Get("matter_id"))
 	if err != nil {

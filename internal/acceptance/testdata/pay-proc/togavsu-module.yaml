@@ -1,0 +1,17 @@
+id: pay-proc
+name: Synthetic Processor
+version: "1.0.0"
+author: Synthetic author
+container:
+  image: ghcr.io/example/pay-proc
+  digest: sha256:4444444444444444444444444444444444444444444444444444444444444444
+  port: 8080
+  events: /events
+permissions:
+  - scope: payments:write
+  - scope: trust:write
+  - scope: events:read
+payment_processor:
+  destinations: [operating, trust]
+events:
+  - payment.processor_authorized

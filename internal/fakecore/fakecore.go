@@ -172,6 +172,17 @@ type Payments struct {
 	MinimumDepositCents int64
 }
 
+// Autopay is an invoice autopay (batch 3 PRD 5.7) the core keeps for a client contact.
+// CancelFails models LawPay not confirming a cancel: the stop answers 502
+// autopay_cancel_failed and the autopay stays on.
+type Autopay struct {
+	ID, MatterID, ContactID string
+	CapCents                int64
+	Status                  string // active or stopped
+	Charges                 []map[string]any
+	CancelFails             bool
+}
+
 // Core is the fake core.
 type Core struct {
 	mu sync.Mutex
@@ -204,6 +215,7 @@ type Core struct {
 	Provider       Provider
 	Payments       Payments
 	OtherNav       []map[string]any
+	Autopays       map[string]*Autopay
 
 	MailFails           bool
 	ClientEventsRefused bool
@@ -591,6 +603,9 @@ func (c *Core) Handler() http.Handler {
 	m.HandleFunc("GET /api/v1/matters", c.viewer(c.listMatters))
 	m.HandleFunc("GET /api/v1/matters/{id}", c.viewer(c.getMatter))
 	m.HandleFunc("GET /api/v1/matters/{id}/payability", c.viewer(c.matterPayability))
+	m.HandleFunc("GET /api/v1/invoice-autopay", c.viewer(c.listAutopay))
+	m.HandleFunc("GET /api/v1/invoice-autopay/{id}", c.viewer(c.getAutopay))
+	m.HandleFunc("POST /api/v1/invoice-autopay/{id}/stop", c.viewer(c.stopAutopay))
 	m.HandleFunc("GET /api/v1/matter-parties", c.viewer(c.listParties))
 	m.HandleFunc("GET /api/v1/contacts/{id}", c.viewer(c.getContact))
 	m.HandleFunc("GET /api/v1/user-directory", c.viewer(c.directory))
@@ -1158,6 +1173,66 @@ func (c *Core) matterPayability(w http.ResponseWriter, r *http.Request, p princi
 		return
 	}
 	reply(w, http.StatusOK, map[string]any{"matter_id": id, "trust_deposits_enabled": c.Payments.Ready, "minimum_deposit_cents": c.Payments.MinimumDepositCents})
+}
+
+// autopayJSON is an autopay as the core answers it.
+func (c *Core) autopayJSON(a *Autopay) map[string]any {
+	name := ""
+	if m := c.Matters[a.MatterID]; m != nil {
+		name = m.Name
+	}
+	charges := a.Charges
+	if charges == nil {
+		charges = []map[string]any{}
+	}
+	return map[string]any{"id": a.ID, "matter_id": a.MatterID, "matter_name": name, "cap_cents": a.CapCents, "status": a.Status, "charges": charges}
+}
+
+// ownAutopay is the client's own autopay on a matter they read, else nil.
+func (c *Core) ownAutopay(p principal, id string) *Autopay {
+	a := c.Autopays[id]
+	if a == nil || !p.user.clientOnly() || a.ContactID != p.user.LinkedContactID || !c.canRead(p.user, a.MatterID) {
+		return nil
+	}
+	return a
+}
+
+func (c *Core) listAutopay(w http.ResponseWriter, r *http.Request, p principal) {
+	out := []map[string]any{}
+	for id := range c.Autopays {
+		if a := c.ownAutopay(p, id); a != nil && (r.URL.Query().Get("status") == "" || r.URL.Query().Get("status") == a.Status) {
+			out = append(out, c.autopayJSON(a))
+		}
+	}
+	reply(w, http.StatusOK, page(out))
+}
+
+func (c *Core) getAutopay(w http.ResponseWriter, r *http.Request, p principal) {
+	a := c.ownAutopay(p, r.PathValue("id"))
+	if a == nil {
+		problem(w, http.StatusNotFound, "not_found", "autopay")
+		return
+	}
+	reply(w, http.StatusOK, c.autopayJSON(a))
+}
+
+func (c *Core) stopAutopay(w http.ResponseWriter, r *http.Request, p principal) {
+	a := c.ownAutopay(p, r.PathValue("id"))
+	if a == nil {
+		problem(w, http.StatusNotFound, "not_found", "autopay")
+		return
+	}
+	if a.CancelFails {
+		reply(w, http.StatusBadGateway, map[string]any{"code": "autopay_cancel_failed", "message": "LawPay did not confirm the cancel."})
+		return
+	}
+	a.Status = "stopped"
+	for _, ch := range a.Charges {
+		if ch["status"] == "scheduled" {
+			ch["status"] = "cancelled"
+		}
+	}
+	reply(w, http.StatusOK, c.autopayJSON(a))
 }
 
 func (c *Core) firm(w http.ResponseWriter, _ *http.Request, _ principal) {
