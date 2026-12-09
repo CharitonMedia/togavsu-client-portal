@@ -258,7 +258,7 @@ func TestPlatform(t *testing.T) {
 	dep := e.c.Last(ID)
 
 	t.Run("MOD-POR-33", func(t *testing.T) {
-		if dep.Version != "1.0.0" || !e.c.SchemaExists(ID) {
+		if dep.Version != "1.1.0" || !e.c.SchemaExists(ID) {
 			t.Fatalf("deployment %s %s, schema %v", dep.Module, dep.Version, e.c.SchemaExists(ID))
 		}
 		var schema, owner string
@@ -281,14 +281,14 @@ func TestPlatform(t *testing.T) {
 		}
 		// An update whose applied migration changed is stopped.
 		changed := e.signed(func(f map[string][]byte) {
-			f["togavsu-module.yaml"] = []byte(strings.Replace(string(f["togavsu-module.yaml"]), `version: "1.0.0"`, `version: "1.0.1"`, 1))
+			f["togavsu-module.yaml"] = []byte(strings.Replace(string(f["togavsu-module.yaml"]), `version: "1.1.0"`, `version: "1.1.1"`, 1))
 			f["migrations/0001_messages.sql"] = append(f["migrations/0001_messages.sql"], []byte("\n-- changed after it was applied\n")...)
 		})
 		r := e.c.TryUpdate(ID, changed)
 		if r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body, "migration") {
 			t.Errorf("update with a changed applied migration = %d %s", r.Code, r.Body)
 		}
-		if e.c.Last(ID).Version != "1.0.0" {
+		if e.c.Last(ID).Version != "1.1.0" {
 			t.Error("the refused update was deployed")
 		}
 	})

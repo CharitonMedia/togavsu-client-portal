@@ -2,7 +2,7 @@
 # and portal sign-ins.
 id: client-portal
 name: Client Portal
-version: "1.0.0"
+version: "1.1.0"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-client-portal
 license: Same as Togavsu
@@ -46,6 +46,12 @@ permissions:
     reason: Show each client's portal status on the matter.
   - scope: client_access:write
     reason: Create a client's portal sign-in, and later reset it or turn it off.
+  - scope: payments:read
+    required: false
+    reason: Show the client their payment plans and whether autopay is on.
+  - scope: payments:write
+    required: false
+    reason: Turn off autopay when the client asks.
   - scope: views:lawpay-docuseal.signature_requests:read
     required: false
     reason: List documents waiting for the client's signature.

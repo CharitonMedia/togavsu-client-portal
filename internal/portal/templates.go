@@ -14,8 +14,10 @@ import (
 // from the parent frame (togavsu:context.refresh, CORE-09) and retries once.
 
 var funcs = template.FuncMap{
-	"money": money,
-	"link":  link,
+	"money":   money,
+	"dollars": dollars,
+	"day":     day,
+	"link":    link,
 	"vals": func(token string) string {
 		b, _ := json.Marshal(map[string]string{"context": token})
 		return string(b)

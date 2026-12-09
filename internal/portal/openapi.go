@@ -28,6 +28,9 @@ var Endpoints = []endpoint{
 	{"post", "/api/archives", "downloadArchive", "client", "Zip of every document the client sees on {matter_id}."},
 	{"get", "/api/access", "listPortalAccess", "staff", "Portal status of each client party on matter_id."},
 	{"post", "/api/access/{contact_id}/{action}", "portalAccessAction", "staff", "action is grant, temporary-password, deactivate or reactivate; body {matter_id}."},
+	{"get", "/api/payment-plans", "listPaymentPlans", "client", "The client's offered and running payment plans on matter_id (or every matter), each with its next date and amount and the core's link. available is false when plans aren't offered right now."},
+	{"get", "/api/autopay", "listAutopay", "client", "The client's invoice autopays that are on, with the cap per invoice and the charges still scheduled."},
+	{"post", "/api/autopay/{autopay_id}/stop", "stopAutopay", "client", "Turn off autopay as the client. The core cancels the charges LawPay still holds; 502 autopay_cancel_failed when LawPay didn't confirm."},
 }
 
 func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
@@ -53,7 +56,7 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"openapi": "3.1.0",
-		"info":    map[string]string{"title": "Client Portal module API", "version": "1.0.0"},
+		"info":    map[string]string{"title": "Client Portal module API", "version": "1.1.0"},
 		"servers": []map[string]string{{"url": "/m/" + ID}},
 		"paths":   paths,
 		"components": map[string]any{"securitySchemes": map[string]any{"contextToken": map[string]string{

@@ -93,7 +93,7 @@ func TestBuildSignsWhatThePinnedCoreInstalls(t *testing.T) {
 		t.Log(h.String())
 	}
 	v, files := signedFiles(t, signed, pub)
-	if v.ModuleID != clientportal.ID || v.Version != "1.0.0" || v.Signer.KeyID != modulekit.KeyID(pub) {
+	if v.ModuleID != clientportal.ID || v.Version != "1.1.0" || v.Signer.KeyID != modulekit.KeyID(pub) {
 		t.Fatalf("verified %s %s by %s", v.ModuleID, v.Version, v.Signer.KeyID)
 	}
 	if _, ok := files[modulekit.PendingFile]; ok {
@@ -170,7 +170,7 @@ func TestBuildSignsAPackageTheCoreVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.ModuleID != clientportal.ID || v.Version != "1.0.0" || v.Signer.KeyID != modulekit.KeyID(pub) || len(ms) != 2 {
+	if v.ModuleID != clientportal.ID || v.Version != "1.1.0" || v.Signer.KeyID != modulekit.KeyID(pub) || len(ms) != 2 {
 		t.Fatalf("verified %s %s by %s with %d migrations", v.ModuleID, v.Version, v.Signer.KeyID, len(ms))
 	}
 

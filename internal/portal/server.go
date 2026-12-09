@@ -102,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /client/messages/{thread_id}", s.clientPage(s.clientReplyPost))
 	m.HandleFunc("GET /client/account", s.clientPage(s.accountPage))
 	m.HandleFunc("POST /client/account", s.clientPage(s.accountPost))
+	m.HandleFunc("POST /client/autopay/{autopay_id}/stop", s.clientPage(s.stopAutopayPost))
 
 	// Staff pages.
 	m.HandleFunc("GET /staff/inbox", s.staffPage(s.inboxPage))
@@ -132,6 +133,9 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("PUT /api/uploads/{upload_id}", s.clientAPI(s.apiPutChunk))
 	m.HandleFunc("POST /api/uploads/{upload_id}/complete", s.clientAPI(s.apiCompleteUpload))
 	m.HandleFunc("POST /api/archives", s.clientAPI(s.apiArchive))
+	m.HandleFunc("GET /api/payment-plans", s.clientAPI(s.apiPaymentPlans))
+	m.HandleFunc("GET /api/autopay", s.clientAPI(s.apiAutopay))
+	m.HandleFunc("POST /api/autopay/{autopay_id}/stop", s.clientAPI(s.apiStopAutopay))
 	m.HandleFunc("GET /api/access", s.staffAPI(s.apiListAccess))
 	m.HandleFunc("POST /api/access/{contact_id}/{action}", s.staffAPI(s.apiAccessAction))
 

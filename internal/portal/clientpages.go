@@ -24,7 +24,28 @@ const clientTemplates = `
     {{if .Body.DepositOK}}{{if .Choice.Active}}{{if not .Body.Replenishments}}<a class="button" target="_top" href="{{deposit .Choice.Active.ID ""}}">Make a deposit</a>{{end}}{{else}}<a class="button" href="{{link .V "/client/pick-matter" "next" "/client/home"}}">Make a deposit</a>{{end}}{{end}}</div>
   <div class="card"><h2>Next appointment</h2>{{with .Body.Next}}<p data-appointment="{{.Start}}">{{.Title}}<br>{{.Start}}{{if .Location}}<br>{{.Location}}{{end}}</p>{{else}}<p>None scheduled</p>{{end}}</div>
   {{if .Body.Awaiting}}<div class="card"><h2>Waiting for your signature</h2><ul>{{range .Body.Awaiting}}<li>{{.Name}} <a class="button" aria-label="Sign {{.Name}}" target="_top" href="{{sign .RequestID}}">Sign</a></li>{{end}}</ul></div>{{end}}
+  {{if .Body.Plans}}<div class="card plans" data-plans><h2>Payment plans</h2><ul>{{range .Body.Plans}}<li data-plan="{{.ID}}" data-plan-status="{{.Status}}">
+    <p class="matter">{{.Matter}}</p>
+    <p>{{.StatusLabel}}. {{dollars .TotalCents}} in all{{if .DownPaymentCents}}, {{dollars .DownPaymentCents}} down{{end}}, then {{.InstallmentCount}} payments of {{dollars .InstallmentCents}} {{.HowOften}}.</p>
+    {{if .NextOn}}<p data-next-on="{{.NextOn}}" data-next-amount="{{.NextCents}}">Next payment: {{dollars .NextCents}} on {{day .NextOn}}</p>{{end}}
+    {{if .URL}}<a class="button" target="_top" href="{{.URL}}">{{.Action}}</a>{{else}}<p>The plan page can't be opened right now. Try again later, or call the firm.</p>{{end}}</li>{{end}}</ul></div>{{end}}
+  {{range .Body.Autopays}}<div class="card autopay" data-autopay="{{.ID}}"><h2>Autopay</h2>
+    <p class="matter">{{.Matter}}</p>
+    <p data-autopay-cap="{{.CapCents}}">Autopay is on, up to {{dollars .CapCents}} per invoice.</p>
+    {{if .Scheduled}}<ul>{{range .Scheduled}}<li data-scheduled="{{.InvoiceID}}">Invoice {{.InvoiceNumber}}: {{dollars .AmountCents}} on {{day .ScheduledFor}}</li>{{end}}</ul>{{end}}
+    <form method="post" action="{{link $.V (print "/client/autopay/" .ID "/stop")}}">
+      <input type="hidden" name="matter_id" value="{{.MatterID}}">
+      <p>Turning it off cancels the charges still scheduled. You then pay each invoice yourself.</p>
+      <button>Turn off autopay</button></form></div>{{end}}
 </section>
+{{template "bottom"}}{{end}}
+
+{{define "autopay-off"}}{{template "client-top" .}}
+<h1>Autopay is off</h1>
+<p class="matter">{{.Body.Matter}}</p>
+<p data-cancelled="{{.Body.Cancelled}}">Your card won't be charged for invoices on this matter. {{if .Body.Cancelled}}{{.Body.Cancelled}} scheduled {{if eq .Body.Cancelled 1}}charge was{{else}}charges were{{end}} cancelled.{{else}}No charges were scheduled.{{end}}</p>
+<p><a href="{{link .V "/client/home"}}">Back to the dashboard</a></p>
+<p><a href="{{link .V "/client/invoices"}}">See your invoices</a></p>
 {{template "bottom"}}{{end}}
 
 {{define "access-ended"}}{{template "head" .}}<body class="client" style="{{css .HeaderStyle}}"><main id="main">
@@ -200,10 +221,17 @@ type homeBody struct {
 	DepositOK      bool
 	Next           *Appointment
 	Awaiting       []awaiting
+	Plans          []PlanCard
+	Autopays       []AutopayCard
 }
 
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request, v *viewer) {
-	s.clientView(w, r, v, "home", "home", http.StatusOK, "", "", func(d *clientData) error {
+	s.homeView(w, r, v, http.StatusOK, "")
+}
+
+// homeView draws the dashboard, with errText at the top when an action on it failed.
+func (s *Server) homeView(w http.ResponseWriter, r *http.Request, v *viewer, status int, errText string) {
+	s.clientView(w, r, v, "home", "home", status, "", errText, func(d *clientData) error {
 		ctx := r.Context()
 		b := homeBody{}
 		if set, err := s.settings(ctx); err == nil {
@@ -296,6 +324,8 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request, v *viewer) {
 				}
 			}
 		}
+		b.Plans, _ = s.planCards(ctx, v, d.Choice.Scope())
+		b.Autopays = s.autopays(ctx, v, d.Choice.Scope())
 		d.Title, d.Body = "Dashboard", b
 		return nil
 	})
