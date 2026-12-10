@@ -192,7 +192,10 @@ func (s *Server) matterMessagesView(w http.ResponseWriter, r *http.Request, v *v
 	s.staffRender(w, status, "matter-messages", staffData{Title: "Messages", V: v, Notice: note, Error: errText, Body: body})
 }
 
-type clientOption struct{ ID, Name string }
+type clientOption struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
 
 // newThreadBody fills the new-message form: for a chosen matter, its client parties
 // and its documents; otherwise the open matters to choose from.
@@ -252,10 +255,21 @@ func (s *Server) newMessagePage(w http.ResponseWriter, r *http.Request, v *viewe
 }
 
 func (s *Server) widgetPage(w http.ResponseWriter, r *http.Request, v *viewer) {
-	ts, err := s.listThreads(r.Context(), v, ThreadFilter{MatterID: r.URL.Query().Get("matter_id")})
+	unread, withUnread, err := s.widget(r.Context(), v, r.URL.Query().Get("matter_id"))
 	if err != nil {
 		s.fail(w, r, false, err)
 		return
+	}
+	s.staffRender(w, http.StatusOK, "widget", staffData{Title: "Client messages", V: v, Body: map[string]any{
+		"Unread": unread, "List": listData{V: v, Threads: withUnread}}})
+}
+
+// widget counts unread client messages, on one matter or on all the viewer sees, and
+// lists the first conversations that have them.
+func (s *Server) widget(ctx context.Context, v *viewer, matter string) (int, []Thread, error) {
+	ts, err := s.listThreads(ctx, v, ThreadFilter{MatterID: matter})
+	if err != nil {
+		return zero, nil, err
 	}
 	unread := zero
 	var withUnread []Thread
@@ -265,8 +279,7 @@ func (s *Server) widgetPage(w http.ResponseWriter, r *http.Request, v *viewer) {
 			withUnread = append(withUnread, t)
 		}
 	}
-	s.staffRender(w, http.StatusOK, "widget", staffData{Title: "Client messages", V: v, Body: map[string]any{
-		"Unread": unread, "List": listData{V: v, Threads: withUnread}}})
+	return unread, withUnread, nil
 }
 
 // widgetRows is how many conversations the widget lists. It is a fixed rule of this

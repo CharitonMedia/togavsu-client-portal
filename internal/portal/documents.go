@@ -161,23 +161,30 @@ func downloadPath(f File, disposition string) string {
 	return "/api/v1/files/" + f.ID + "/versions/" + *f.CurrentVersionID + "/download?disposition=" + disposition
 }
 
+// openDocument checks that the client may see the document, then records the inline
+// view, which clears its "new" dot.
+func (s *Server) openDocument(ctx context.Context, v *viewer, id string) (File, error) {
+	f, err := s.file(ctx, v, id)
+	if err != nil {
+		return File{}, err
+	}
+	if f.MatterID == nil || !f.SharedWithClient || f.AttorneyOnly || f.TrashedAt != nil || f.CurrentVersionID == nil {
+		return File{}, errNotFound
+	}
+	if ok, err := s.canRead(ctx, v, *f.MatterID); err != nil || !ok {
+		return File{}, errNotFound
+	}
+	if err := s.recordView(ctx, v, f.ID); err != nil {
+		return File{}, err
+	}
+	return f, nil
+}
+
 // viewDocument records the inline view, then sends the browser to the core's inline
 // download.
 func (s *Server) viewDocument(w http.ResponseWriter, r *http.Request, v *viewer) {
-	f, err := s.file(r.Context(), v, r.PathValue("file_id"))
+	f, err := s.openDocument(r.Context(), v, r.PathValue("file_id"))
 	if err != nil {
-		s.fail(w, r, false, err)
-		return
-	}
-	if f.MatterID == nil || !f.SharedWithClient || f.AttorneyOnly || f.TrashedAt != nil || f.CurrentVersionID == nil {
-		http.NotFound(w, r)
-		return
-	}
-	if ok, err := s.canRead(r.Context(), v, *f.MatterID); err != nil || !ok {
-		s.fail(w, r, false, errNotFound)
-		return
-	}
-	if err := s.recordView(r.Context(), v, f.ID); err != nil {
 		s.fail(w, r, false, err)
 		return
 	}
