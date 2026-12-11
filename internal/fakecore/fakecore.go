@@ -175,8 +175,8 @@ type Payments struct {
 // Autopay is an invoice autopay (batch 3 PRD 5.7) the core keeps for a client contact.
 // Processor and ProcessorName say who holds its charges; left empty they are built-in
 // LawPay ("lawpay", "LawPay"). CancelFails models the processor not confirming a cancel:
-// the stop answers autopay_cancel_failed, with CancelStatus (502 when unset), and the
-// autopay stays on. The core answers 409 when a scheduled charge waits for staff.
+// the stop answers 502 autopay_cancel_failed, or 409 with CancelWaitsForCheck (a
+// scheduled charge waits for the firm's check), and the autopay stays on.
 type Autopay struct {
 	ID, MatterID, ContactID  string
 	Processor, ProcessorName string
@@ -184,7 +184,7 @@ type Autopay struct {
 	Status                   string // active or stopped
 	Charges                  []map[string]any
 	CancelFails              bool
-	CancelStatus             int
+	CancelWaitsForCheck      bool
 }
 
 // Core is the fake core.
@@ -1232,9 +1232,9 @@ func (c *Core) stopAutopay(w http.ResponseWriter, r *http.Request, p principal) 
 		return
 	}
 	if a.CancelFails {
-		status := a.CancelStatus
-		if status == 0 {
-			status = http.StatusBadGateway
+		status := http.StatusBadGateway
+		if a.CancelWaitsForCheck {
+			status = http.StatusConflict
 		}
 		reply(w, status, map[string]any{"code": "autopay_cancel_failed", "message": "The processor did not confirm the cancel."})
 		return

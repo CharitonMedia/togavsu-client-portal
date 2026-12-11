@@ -136,7 +136,7 @@ func TestAutopayOnPaymentModule(t *testing.T) {
 		t.Fatalf("API stop on a failed module cancel: %d %s", r.Code, r.Body)
 	}
 
-	e.fc.Lock(func() { on.CancelStatus = http.StatusConflict })
+	e.fc.Lock(func() { on.CancelWaitsForCheck = true })
 	if r := e.postJSON("/api/autopay/"+on.ID+"/stop", e.tok(e.casey), nil); r.Code != http.StatusConflict || !strings.Contains(r.Body, `"code":"autopay_cancel_failed"`) {
 		t.Fatalf("API stop on a charge waiting for a check: %d %s", r.Code, r.Body)
 	}
