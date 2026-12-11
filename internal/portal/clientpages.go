@@ -208,21 +208,24 @@ func (s *Server) accessEndedPage(w http.ResponseWriter, r *http.Request, v *view
 // --- dashboard ---
 
 type awaiting struct {
-	Name, RequestID string
+	Name      string `json:"name"`
+	RequestID string `json:"signing_request_id"`
+	SignLink  string `json:"sign_link"`
 }
 
+// homeBody is the dashboard. The JSON names are what GET /api/dashboard answers.
 type homeBody struct {
-	Welcome        string
-	NewDocs        int
-	Unread         int
-	BalanceDue     int64
-	Trust          int64
-	Replenishments []Replenishment
-	DepositOK      bool
-	Next           *Appointment
-	Awaiting       []awaiting
-	Plans          []PlanCard
-	Autopays       []AutopayCard
+	Welcome        string          `json:"welcome_text"`
+	NewDocs        int             `json:"new_documents"`
+	Unread         int             `json:"unread_messages"`
+	BalanceDue     int64           `json:"balance_due_cents"`
+	Trust          int64           `json:"trust_balance_cents"`
+	Replenishments []Replenishment `json:"replenishment_requests"`
+	DepositOK      bool            `json:"deposits_enabled"`
+	Next           *Appointment    `json:"next_appointment"`
+	Awaiting       []awaiting      `json:"awaiting_signature"`
+	Plans          []PlanCard      `json:"payment_plans"`
+	Autopays       []AutopayCard   `json:"autopays"`
 }
 
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request, v *viewer) {
@@ -232,103 +235,112 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request, v *viewer) {
 // homeView draws the dashboard, with errText at the top when an action on it failed.
 func (s *Server) homeView(w http.ResponseWriter, r *http.Request, v *viewer, status int, errText string) {
 	s.clientView(w, r, v, "home", "home", status, "", errText, func(d *clientData) error {
-		ctx := r.Context()
-		b := homeBody{}
-		if set, err := s.settings(ctx); err == nil {
-			b.Welcome = set.WelcomeText
-		}
-		scope := map[string]bool{}
-		for _, m := range d.Choice.Scope() {
-			scope[m.ID] = true
-		}
-		contact, err := s.myContact(ctx, v)
+		b, err := s.dashboard(r.Context(), v, d.Choice)
 		if err != nil {
 			return err
 		}
-		for _, m := range d.Choice.Scope() {
-			docs, err := s.documents(ctx, v, m.ID)
-			if err != nil {
-				return err
-			}
-			var ids []string
-			names := map[string]string{}
-			for _, doc := range docs {
-				if doc.New {
-					b.NewDocs++
-				}
-				ids = append(ids, doc.ID)
-				names[doc.ID] = doc.Name
-			}
-			for file, sigs := range s.signatures(ctx, v, contact, ids) {
-				for _, sg := range sigs {
-					if sg.Status == "awaiting_client" {
-						b.Awaiting = append(b.Awaiting, awaiting{Name: names[file], RequestID: sg.SigningRequestID})
-					}
-				}
-			}
-			invs, err := s.invoices(ctx, v, m.ID)
-			if err != nil {
-				return err
-			}
-			for _, in := range invs {
-				if in.Status == "sent" || in.Status == "viewed" {
-					b.BalanceDue += in.BalanceDueCents
-				}
-			}
-		}
-		ts, err := s.listThreads(ctx, v, ThreadFilter{})
-		if err != nil {
-			return err
-		}
-		for _, t := range ts {
-			if scope[t.MatterID] {
-				b.Unread += t.Unread
-			}
-		}
-		var trust struct {
-			Data []TrustMatter `json:"data"`
-		}
-		if err := s.api.Get(ctx, v.Token, "/api/v1/me/trust", &trust); err == nil {
-			for _, t := range trust.Data {
-				if !scope[t.MatterID] {
-					continue
-				}
-				b.Trust += t.BalanceCents
-				for _, rq := range t.ReplenishmentRequests {
-					if rq.Status == "active" {
-						b.Replenishments = append(b.Replenishments, rq)
-					}
-				}
-			}
-		}
-		var appts struct {
-			Data []Appointment `json:"data"`
-		}
-		if err := s.api.Get(ctx, v.Token, "/api/v1/me/appointments", &appts); err == nil {
-			sort.SliceStable(appts.Data, func(i, j int) bool { return appts.Data[i].Start < appts.Data[j].Start })
-			for _, a := range appts.Data {
-				if scope[a.MatterID] {
-					a := a
-					b.Next = &a
-					break
-				}
-			}
-		}
-		if d.Choice.Active != nil {
-			b.DepositOK = s.depositsEnabled(ctx, v, d.Choice.Active.ID)
-		} else {
-			for _, m := range d.Choice.All {
-				if s.depositsEnabled(ctx, v, m.ID) {
-					b.DepositOK = true
-					break
-				}
-			}
-		}
-		b.Plans, _ = s.planCards(ctx, v, d.Choice.Scope())
-		b.Autopays = s.autopays(ctx, v, d.Choice.Scope())
 		d.Title, d.Body = "Dashboard", b
 		return nil
 	})
+}
+
+// dashboard counts what the Dashboard shows for the active matter, or for every
+// readable matter when none is chosen.
+func (s *Server) dashboard(ctx context.Context, v *viewer, c Choice) (homeBody, error) {
+	b := homeBody{}
+	if set, err := s.settings(ctx); err == nil {
+		b.Welcome = set.WelcomeText
+	}
+	scope := map[string]bool{}
+	for _, m := range c.Scope() {
+		scope[m.ID] = true
+	}
+	contact, err := s.myContact(ctx, v)
+	if err != nil {
+		return homeBody{}, err
+	}
+	for _, m := range c.Scope() {
+		docs, err := s.documents(ctx, v, m.ID)
+		if err != nil {
+			return homeBody{}, err
+		}
+		var ids []string
+		names := map[string]string{}
+		for _, doc := range docs {
+			if doc.New {
+				b.NewDocs++
+			}
+			ids = append(ids, doc.ID)
+			names[doc.ID] = doc.Name
+		}
+		for file, sigs := range s.signatures(ctx, v, contact, ids) {
+			for _, sg := range sigs {
+				if sg.Status == "awaiting_client" {
+					b.Awaiting = append(b.Awaiting, awaiting{Name: names[file], RequestID: sg.SigningRequestID, SignLink: signLink(sg.SigningRequestID)})
+				}
+			}
+		}
+		invs, err := s.invoices(ctx, v, m.ID)
+		if err != nil {
+			return homeBody{}, err
+		}
+		for _, in := range invs {
+			if in.Status == "sent" || in.Status == "viewed" {
+				b.BalanceDue += in.BalanceDueCents
+			}
+		}
+	}
+	ts, err := s.listThreads(ctx, v, ThreadFilter{})
+	if err != nil {
+		return homeBody{}, err
+	}
+	for _, t := range ts {
+		if scope[t.MatterID] {
+			b.Unread += t.Unread
+		}
+	}
+	var trust struct {
+		Data []TrustMatter `json:"data"`
+	}
+	if err := s.api.Get(ctx, v.Token, "/api/v1/me/trust", &trust); err == nil {
+		for _, t := range trust.Data {
+			if !scope[t.MatterID] {
+				continue
+			}
+			b.Trust += t.BalanceCents
+			for _, rq := range t.ReplenishmentRequests {
+				if rq.Status == "active" {
+					b.Replenishments = append(b.Replenishments, rq)
+				}
+			}
+		}
+	}
+	var appts struct {
+		Data []Appointment `json:"data"`
+	}
+	if err := s.api.Get(ctx, v.Token, "/api/v1/me/appointments", &appts); err == nil {
+		sort.SliceStable(appts.Data, func(i, j int) bool { return appts.Data[i].Start < appts.Data[j].Start })
+		for _, a := range appts.Data {
+			if scope[a.MatterID] {
+				a := a
+				b.Next = &a
+				break
+			}
+		}
+	}
+	if c.Active != nil {
+		b.DepositOK = s.depositsEnabled(ctx, v, c.Active.ID)
+	} else {
+		for _, m := range c.All {
+			if s.depositsEnabled(ctx, v, m.ID) {
+				b.DepositOK = true
+				break
+			}
+		}
+	}
+	b.Plans, _ = s.planCards(ctx, v, c.Scope())
+	b.Autopays = s.autopays(ctx, v, c.Scope())
+	return b, nil
 }
 
 // --- matter picker ---
@@ -371,27 +383,37 @@ func (s *Server) documentsPage(w http.ResponseWriter, r *http.Request, v *viewer
 		d.Title = "Documents"
 		body := map[string]any{}
 		if d.Choice.Active != nil {
-			docs, err := s.documents(r.Context(), v, d.Choice.Active.ID)
+			docs, err := s.signedDocuments(r.Context(), v, d.Choice.Active.ID)
 			if err != nil {
 				return err
-			}
-			contact, err := s.myContact(r.Context(), v)
-			if err != nil {
-				return err
-			}
-			ids := make([]string, 0, len(docs))
-			for _, doc := range docs {
-				ids = append(ids, doc.ID)
-			}
-			sigs := s.signatures(r.Context(), v, contact, ids)
-			for i := range docs {
-				docs[i].Signatures = sigs[docs[i].ID]
 			}
 			body["Docs"] = docs
 		}
 		d.Body = body
 		return nil
 	})
+}
+
+// signedDocuments is the documents page's list for one matter: each shared document
+// with the viewer's own signature requests on it.
+func (s *Server) signedDocuments(ctx context.Context, v *viewer, matter string) ([]Document, error) {
+	docs, err := s.documents(ctx, v, matter)
+	if err != nil {
+		return nil, err
+	}
+	contact, err := s.myContact(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(docs))
+	for _, doc := range docs {
+		ids = append(ids, doc.ID)
+	}
+	sigs := s.signatures(ctx, v, contact, ids)
+	for i := range docs {
+		docs[i].Signatures = sigs[docs[i].ID]
+	}
+	return docs, nil
 }
 
 // --- invoices ---
@@ -425,29 +447,15 @@ func (s *Server) invoicesPage(w http.ResponseWriter, r *http.Request, v *viewer)
 	s.clientView(w, r, v, "invoices", "invoices", http.StatusOK, "", "", func(d *clientData) error {
 		ctx := r.Context()
 		d.Title = "Invoices"
-		var all []Invoice
-		for _, m := range d.Choice.Scope() {
-			invs, err := s.invoices(ctx, v, m.ID)
-			if err != nil {
-				return err
-			}
-			all = append(all, invs...)
+		all, err := s.scopeInvoices(ctx, v, d.Choice)
+		if err != nil {
+			return err
 		}
 		var detail *Invoice
 		if invoiceID != "" {
-			if !validID(invoiceID) {
-				return errNotFound
-			}
-			var in Invoice
-			// Opening an invoice is the core's viewed transition.
-			if err := s.api.Get(ctx, v.Token, "/api/v1/invoices/"+invoiceID, &in); err != nil {
+			in, err := s.openInvoice(ctx, v, d.Choice, invoiceID)
+			if err != nil {
 				return err
-			}
-			if in.Status != "sent" && in.Status != "viewed" && in.Status != "paid" {
-				return errNotFound
-			}
-			if _, ok := d.Choice.has(in.MatterID); !ok {
-				return errNotFound
 			}
 			detail = &in
 			for i := range all {
@@ -480,6 +488,39 @@ func (s *Server) invoicesPage(w http.ResponseWriter, r *http.Request, v *viewer)
 		d.Body = body
 		return nil
 	})
+}
+
+// scopeInvoices lists the client's invoices on the active matter, or on every readable
+// matter when none is chosen.
+func (s *Server) scopeInvoices(ctx context.Context, v *viewer, c Choice) ([]Invoice, error) {
+	var all []Invoice
+	for _, m := range c.Scope() {
+		invs, err := s.invoices(ctx, v, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, invs...)
+	}
+	return all, nil
+}
+
+// openInvoice reads one invoice the client may see. Opening an invoice is the core's
+// viewed transition.
+func (s *Server) openInvoice(ctx context.Context, v *viewer, c Choice, id string) (Invoice, error) {
+	if !validID(id) {
+		return Invoice{}, errNotFound
+	}
+	var in Invoice
+	if err := s.api.Get(ctx, v.Token, "/api/v1/invoices/"+id, &in); err != nil {
+		return Invoice{}, err
+	}
+	if in.Status != "sent" && in.Status != "viewed" && in.Status != "paid" {
+		return Invoice{}, errNotFound
+	}
+	if _, ok := c.has(in.MatterID); !ok {
+		return Invoice{}, errNotFound
+	}
+	return in, nil
 }
 
 // --- messages ---
@@ -565,20 +606,37 @@ func (s *Server) afterClientPost(w http.ResponseWriter, r *http.Request, v *view
 
 // --- account ---
 
-func (s *Server) accountData(ctx context.Context, v *viewer, d *clientData) error {
+// accountBody is the Account page. The JSON names are what GET /api/account answers.
+type accountBody struct {
+	Contact   MyContact    `json:"contact"`
+	DepositOK bool         `json:"deposits_enabled"`
+	Ledger    []TrustEntry `json:"trust_ledger"`
+}
+
+// account reads the client's contact details and, for the active matter, whether a
+// deposit can be made and their trust ledger.
+func (s *Server) account(ctx context.Context, v *viewer, active *Matter) (*accountBody, error) {
 	var c MyContact
 	if err := s.api.Get(ctx, v.Token, "/api/v1/me/contact", &c); err != nil {
-		return err
+		return nil, err
 	}
-	body := map[string]any{"Contact": c}
-	if d.Choice.Active != nil {
-		body["DepositOK"] = s.depositsEnabled(ctx, v, d.Choice.Active.ID)
+	body := &accountBody{Contact: c}
+	if active != nil {
+		body.DepositOK = s.depositsEnabled(ctx, v, active.ID)
 		var ledger struct {
 			Data []TrustEntry `json:"data"`
 		}
-		if err := s.api.Get(ctx, v.Token, "/api/v1/me/trust-ledger?matter_id="+url.QueryEscape(d.Choice.Active.ID), &ledger); err == nil {
-			body["Ledger"] = ledger.Data
+		if err := s.api.Get(ctx, v.Token, "/api/v1/me/trust-ledger?matter_id="+url.QueryEscape(active.ID), &ledger); err == nil {
+			body.Ledger = ledger.Data
 		}
+	}
+	return body, nil
+}
+
+func (s *Server) accountData(ctx context.Context, v *viewer, d *clientData) error {
+	body, err := s.account(ctx, v, d.Choice.Active)
+	if err != nil {
+		return err
 	}
 	d.Title, d.Body = "Account", body
 	return nil
@@ -590,51 +648,65 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, v *viewer) 
 	})
 }
 
-// accountPost saves the client's own contact details through the core (CORE-13), which
-// keeps the old row with an end date and records the client as the actor.
+// saveContact saves the client's own contact details through the core (CORE-13), which
+// keeps the old row with an end date and records the client as the actor. It answers
+// the details as sent (the phone in +E.164 form) and the details saved before.
+func (s *Server) saveContact(ctx context.Context, v *viewer, c MyContact) (MyContact, MyContact, error) {
+	var current MyContact
+	if err := s.api.Get(ctx, v.Token, "/api/v1/me/contact", &current); err != nil {
+		return c, current, err
+	}
+	phone, err := accountPhone(c.Phone, s.firm(ctx, v))
+	if err != nil {
+		return c, current, err
+	}
+	c.Phone = phone
+	// Absent optional fields must stay absent. An explicitly cleared saved
+	// phone is sent as "", so a core that supports removal can version it.
+	patch := struct {
+		Email   string   `json:"email"`
+		Phone   *string  `json:"phone,omitempty"`
+		Address *Address `json:"address,omitempty"`
+	}{Email: c.Email}
+	if c.Phone != "" || current.Phone != "" {
+		patch.Phone = &c.Phone
+	}
+	if c.MailingAddress != (Address{}) || current.MailingAddress != (Address{}) {
+		patch.Address = &c.MailingAddress
+	}
+	return c, current, s.api.Patch(ctx, v.Token, "/api/v1/me/contact", patch, nil)
+}
+
+// contactRefused reports a save the client can fix (a field the module or the core
+// turned down), as opposed to the core being unreachable.
+func contactRefused(err error) bool {
+	if st := coreapi.StatusOf(err); st == http.StatusBadRequest || st == http.StatusUnprocessableEntity {
+		return true
+	}
+	_, ok := err.(*apiError)
+	return ok
+}
+
+// accountPost saves the client's contact details from the Account form.
 func (s *Server) accountPost(w http.ResponseWriter, r *http.Request, v *viewer) {
 	c := MyContact{Email: strings.TrimSpace(r.PostFormValue("email")), Phone: strings.TrimSpace(r.PostFormValue("phone")),
 		MailingAddress: Address{Line1: r.PostFormValue("line1"), Line2: r.PostFormValue("line2"), City: r.PostFormValue("city"),
 			Region: r.PostFormValue("region"), PostalCode: r.PostFormValue("postal_code"), Country: r.PostFormValue("country")}}
 	status, note, errText := http.StatusOK, "Saved.", ""
-	var current MyContact
-	if err := s.api.Get(r.Context(), v.Token, "/api/v1/me/contact", &current); err != nil {
-		s.fail(w, r, false, err)
-		return
-	}
-	phone, err := accountPhone(c.Phone, s.firm(r.Context(), v))
-	if err == nil {
-		c.Phone = phone
-		// Absent optional fields must stay absent. An explicitly cleared saved
-		// phone is sent as "", so a core that supports removal can version it.
-		patch := struct {
-			Email   string   `json:"email"`
-			Phone   *string  `json:"phone,omitempty"`
-			Address *Address `json:"address,omitempty"`
-		}{Email: c.Email}
-		if c.Phone != "" || current.Phone != "" {
-			patch.Phone = &c.Phone
-		}
-		if c.MailingAddress != (Address{}) || current.MailingAddress != (Address{}) {
-			patch.Address = &c.MailingAddress
-		}
-		err = s.api.Patch(r.Context(), v.Token, "/api/v1/me/contact", patch, nil)
-	}
+	sent, current, err := s.saveContact(r.Context(), v, c)
 	if err != nil {
-		if st := coreapi.StatusOf(err); st != http.StatusBadRequest && st != http.StatusUnprocessableEntity {
-			if _, ok := err.(*apiError); !ok {
-				s.fail(w, r, false, err)
-				return
-			}
+		if !contactRefused(err) {
+			s.fail(w, r, false, err)
+			return
 		}
-		status, note, errText = http.StatusBadRequest, "", accountError(err, c.Phone == "" && current.Phone != "")
+		status, note, errText = http.StatusBadRequest, "", accountError(err, sent.Phone == "" && current.Phone != "")
 	}
 	s.clientView(w, r, v, "account", "account", status, note, errText, func(d *clientData) error {
 		if err := s.accountData(r.Context(), v, d); err != nil {
 			return err
 		}
 		if errText != "" {
-			d.Body.(map[string]any)["Contact"] = c
+			d.Body.(*accountBody).Contact = sent
 		}
 		return nil
 	})

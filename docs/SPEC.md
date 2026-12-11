@@ -284,6 +284,16 @@ help:
 | POST `/api/messages/{id}/retract` | staff author | Retracts the author's own message |
 | GET `/api/unread` | staff | `{count}` of unread client messages on matters the viewer sees |
 | GET `/api/search?q=` | staff | Thread hits for the core's search |
+| GET `/api/widget?matter_id=` | staff | The widget: `{unread, data}`, the unread client message count and the first conversations with unread messages |
+| GET `/api/thread-options?matter_id=` | staff | What the new message form offers: without a matter, the open matters; with one, its client contacts and the documents that can be attached |
+| GET `/api/matters` | client | The client's matters and the active matter; an empty list means access has ended |
+| GET `/api/dashboard?matter_id=` | client | The Dashboard's numbers, replenishment requests, next appointment and documents waiting for signature, with pay and sign links; `access_ended` with the firm's phone and email when no matter is left |
+| GET `/api/documents?matter_id=` | client | Shared documents on the matter, newest first, with the new mark and the client's signature requests |
+| POST `/api/documents/{file_id}/view` | client | Marks the document viewed (clears the new mark) and answers the core paths to view and download it |
+| GET `/api/invoices?matter_id=` | client | Sent, viewed and paid invoices, with a pay link when the client can pay |
+| GET `/api/invoices/{invoice_id}` | client | One invoice; the core marks it viewed |
+| GET `/api/account?matter_id=` | client | Contact details, and for the active matter the trust ledger and deposit link |
+| POST `/api/account` `{email, phone, address}` | client | Saves contact details; a field left out keeps its saved value |
 | POST `/api/active-matter` `{matter_id}` | client | Saves the active matter |
 | POST `/api/uploads`, PUT `/api/uploads/{id}`, POST `/api/uploads/{id}/complete` | client | Client upload in 8 MB chunks, relayed to the core |
 | POST `/api/archives` `{matter_id}` | client | Zip of every visible document on the matter |
