@@ -203,8 +203,8 @@ help:
           invoices, their own trust balance and any replenishment request, their
           next appointment, their payment plans, and autopay when it's on. An offered
           plan links to **Review and authorize** and a running plan to **Update
-          card**, both on Togavsu's own plan pages. **Turn off autopay** stops
-          automatic invoice charges.
+          card or bank account**, both on Togavsu's own plan pages. **Turn off
+          autopay** stops automatic invoice charges.
         - **Documents**: files staff shared with the client. Clients can upload files
           to a matter and download everything as one zip.
         - **Invoices**: sent, viewed, and paid invoices. Opening one marks it viewed.

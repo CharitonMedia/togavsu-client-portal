@@ -438,11 +438,10 @@ All calls carry the module token. V marks calls that also carry the viewer's con
 | GET `/api/v1/client-access?contact_id=`, POST `/api/v1/client-access`, POST `/api/v1/client-access/{user_id}/temporary-password`, `/deactivate`, `/reactivate` | client_access:read, client_access:write | V | C6 |
 | GET `/api/v1/modules/lawpay-docuseal/views/{view}?record_id=` | views:lawpay-docuseal.{view}:read | V | Section 7 |
 | PUT `/api/v1/help/modules/client-portal/pages` | help:write, granted at install | | Help pages from a running version |
-| GET `/api/v1/payments/hosted-fields` | payments:read | V | `processor`: the Payment plans card shows only plans this processor runs |
-| GET `/api/v1/payment-plans?matter_id=` | payments:read | V | The client's plans on the Dashboard (batch 3 PRD 5.11) |
-| GET `/api/v1/portal/links?kind=plan` or `kind=payment_method`, `&id=` | module token | | The core's own address for Review and authorize and Update card (CORE-42); the core answers it to modules, not clients |
+| GET `/api/v1/payment-plans?matter_id=` | payments:read | V | The client's plans on the Dashboard (batch 3 PRD 5.11). Every offered, active and past due plan the core lists is shown, whatever its processor; a refused read hides the card (MOD-CPT-03) |
+| GET `/api/v1/portal/links?kind=plan` or `kind=payment_method`, `&id=` | module token | | The core's own address for Review and authorize and Update card or bank account (CORE-42); the core answers it to modules, not clients |
 | GET `/api/v1/invoice-autopay?status=active`, GET `/api/v1/invoice-autopay/{id}` | payments:read | V | The autopay state on the Dashboard |
-| POST `/api/v1/invoice-autopay/{id}/stop` | payments:write | V | Turn off autopay as the client; 502 `autopay_cancel_failed` when LawPay didn't confirm |
+| POST `/api/v1/invoice-autopay/{id}/stop` | payments:write | V | Turn off autopay as the client; `autopay_cancel_failed` (502, or 409 when a scheduled charge waits for the firm's check) when the processor didn't confirm. The message names the processor from the autopay's `processor_name` |
 
 Timeline actions written through `POST /api/v1/events`: `client_portal.message_sent` (client-visible), `client_portal.message_viewed` (client opened staff messages; client-visible), `client_portal.file_sent_to_client` (one per attached file; client-visible), `client_portal.thread_status_changed`, `client_portal.message_retracted`. Summaries never carry message bodies.
 
