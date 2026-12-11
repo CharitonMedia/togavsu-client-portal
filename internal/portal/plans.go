@@ -19,11 +19,12 @@ import (
 // portal links, and relays Turn off autopay to the core as that client. It never builds
 // a plan address, decides an amount or keeps a plan or autopay record.
 //
-// Plans show only while the firm's processor is the one that holds them (PRD 5.8). The
-// core lists a client's plans whatever processor is picked, so the portal compares each
-// plan's processor with the processor the core reports for the pay page and leaves out
-// a plan the current processor doesn't run. When any read fails the card stays hidden
-// and the rest of the page draws.
+// The card shows every offered and running plan the core lists for the client. Each plan
+// stays on the processor it was made with, so a LawPay plan keeps running, and keeps its
+// core pages, after the firm picks another processor; hiding it would hide a running
+// plan from its payer. The card is hidden only when the core gives the portal no plan
+// list (it refuses the read, for example without payments:read, or can't run plans at
+// all). When any read fails the card stays hidden and the rest of the page draws.
 
 // Plan statuses the card shows. A past due plan is still running: the client updates
 // the card or bank account from it.
@@ -48,7 +49,7 @@ const (
 // autopayOn is an autopay that still charges invoices.
 const autopayOn = "active"
 
-// autopayScheduled is an autopay charge LawPay still holds.
+// autopayScheduled is an autopay charge the processor still holds.
 const autopayScheduled = "scheduled"
 
 // PaymentPlan is a plan as GET /api/v1/payment-plans gives it to the client.
@@ -58,7 +59,6 @@ type PaymentPlan struct {
 	MatterNumber     string            `json:"matter_number"`
 	MatterName       string            `json:"matter_name"`
 	Status           string            `json:"status"`
-	Processor        string            `json:"processor"`
 	TotalCents       int64             `json:"total_cents"`
 	DownPaymentCents int64             `json:"down_payment_cents"`
 	InstallmentCents int64             `json:"installment_cents"`
@@ -77,13 +77,16 @@ type PlanInstallment struct {
 }
 
 // Autopay is an invoice autopay as GET /api/v1/invoice-autopay gives it to the client.
+// It charges the card or bank account of the payment the client made with the autopay
+// box ticked; ProcessorName is "LawPay" or the payment module that holds it.
 type Autopay struct {
-	ID         string          `json:"id"`
-	MatterID   string          `json:"matter_id"`
-	MatterName string          `json:"matter_name"`
-	CapCents   int64           `json:"cap_cents"`
-	Status     string          `json:"status"`
-	Charges    []AutopayCharge `json:"charges"`
+	ID            string          `json:"id"`
+	MatterID      string          `json:"matter_id"`
+	MatterName    string          `json:"matter_name"`
+	ProcessorName string          `json:"processor_name"`
+	CapCents      int64           `json:"cap_cents"`
+	Status        string          `json:"status"`
+	Charges       []AutopayCharge `json:"charges"`
 }
 
 // AutopayCharge is one invoice charge of an autopay.
@@ -131,22 +134,6 @@ type AutopayCard struct {
 	Scheduled []AutopayCharge `json:"scheduled"`
 }
 
-// firmProcessor is the processor the core reports for its pay page: "lawpay" for the
-// built-in LawPay connection, else the payment module's id. ok is false when the core
-// didn't say.
-func (s *Server) firmProcessor(ctx context.Context, v *viewer) (string, bool) {
-	var out struct {
-		Processor string `json:"processor"`
-	}
-	if err := s.api.Get(ctx, v.Token, "/api/v1/payments/hosted-fields", &out); err != nil {
-		if st := coreapi.StatusOf(err); st != http.StatusForbidden && st != http.StatusNotFound && st != http.StatusConflict && st != http.StatusBadRequest {
-			s.logf("client-portal: payment processor: %v", err)
-		}
-		return "", false
-	}
-	return out.Processor, out.Processor != ""
-}
-
 // portalLink is the core's portal address for a plan or its payment method page
 // (CORE-42). The core hands these to firm staff and modules, not to a client, so the
 // module asks with its own token, and only for a plan the client's own read returned.
@@ -166,16 +153,12 @@ func (s *Server) portalLink(ctx context.Context, kind, plan string) string {
 	return out.URL
 }
 
-// planCards lists the offered and running plans the core shows the client on the given
-// matters, each with its next date and amount and the core's link. ok is false when
-// the core gave no processor or plan list.
+// planCards lists every offered and running plan the core shows the client on the given
+// matters, whichever processor runs it, each with its next date and amount and the
+// core's link. ok is false when the core gave no plan list.
 func (s *Server) planCards(ctx context.Context, v *viewer, matters []Matter) ([]PlanCard, bool) {
 	if len(matters) == 0 {
 		return nil, true
-	}
-	processor, ok := s.firmProcessor(ctx, v)
-	if !ok {
-		return nil, false
 	}
 	var cards []PlanCard
 	for _, m := range matters {
@@ -189,7 +172,7 @@ func (s *Server) planCards(ctx context.Context, v *viewer, matters []Matter) ([]
 			return nil, false
 		}
 		for _, p := range page.Data {
-			if p.MatterID != m.ID || p.Processor != processor {
+			if p.MatterID != m.ID {
 				continue
 			}
 			c := PlanCard{ID: p.ID, MatterID: p.MatterID, Matter: m.Label(), Status: p.Status, TotalCents: p.TotalCents,
@@ -198,7 +181,7 @@ func (s *Server) planCards(ctx context.Context, v *viewer, matters []Matter) ([]
 			case planOffered:
 				c.Action, c.URL = "Review and authorize", s.portalLink(ctx, linkPlan, p.ID)
 			case planActive, planPastDue:
-				c.Action, c.URL = "Update card", s.portalLink(ctx, linkMethod, p.ID)
+				c.Action, c.URL = "Update card or bank account", s.portalLink(ctx, linkMethod, p.ID)
 			default:
 				continue
 			}
@@ -249,11 +232,12 @@ func (s *Server) autopays(ctx context.Context, v *viewer, matters []Matter) []Au
 	return out
 }
 
-// autopayCancelFailed is the core's code when LawPay didn't confirm a cancel.
+// autopayCancelFailed is the core's code when the processor didn't confirm a cancel, or a
+// scheduled charge waits for the firm to check it.
 const autopayCancelFailed = "autopay_cancel_failed"
 
 // stopAutopay turns the client's autopay off through the core, which cancels every
-// charge LawPay still holds for it. It returns the autopay as it was before and how
+// charge the processor still holds for it. It returns the autopay as it was before and how
 // many scheduled charges were cancelled.
 func (s *Server) stopAutopay(ctx context.Context, v *viewer, id string) (Autopay, int, error) {
 	if !validID(id) {
@@ -261,11 +245,11 @@ func (s *Server) stopAutopay(ctx context.Context, v *viewer, id string) (Autopay
 	}
 	var before Autopay
 	if err := s.api.Get(ctx, v.Token, "/api/v1/invoice-autopay/"+id, &before); err != nil {
-		return Autopay{}, 0, autopayError(err)
+		return Autopay{}, 0, autopayError(err, "")
 	}
 	var after Autopay
 	if err := s.api.Post(ctx, v.Token, "/api/v1/invoice-autopay/"+id+"/stop", nil, &after); err != nil {
-		return Autopay{}, 0, autopayError(err)
+		return Autopay{}, 0, autopayError(err, before.ProcessorName)
 	}
 	cancelled := zero
 	if before.Status == autopayOn {
@@ -278,10 +262,18 @@ func (s *Server) stopAutopay(ctx context.Context, v *viewer, id string) (Autopay
 	return before, cancelled, nil
 }
 
-// autopayError says what went wrong turning autopay off.
-func autopayError(err error) error {
+// autopayError says what went wrong turning autopay off. processor names who holds the
+// scheduled charges ("LawPay" or the payment module), "" when unknown.
+func autopayError(err error, processor string) error {
 	if coreapi.CodeOf(err) == autopayCancelFailed {
-		return &apiError{Status: http.StatusBadGateway, Code: autopayCancelFailed, Message: "LawPay didn't confirm the cancel, so autopay is still on. Try again in a few minutes, or call the firm."}
+		if processor == "" {
+			processor = "The payment processor"
+		}
+		status := coreapi.StatusOf(err)
+		if status != http.StatusConflict {
+			status = http.StatusBadGateway
+		}
+		return &apiError{Status: status, Code: autopayCancelFailed, Message: processor + " didn't confirm the cancel, so autopay is still on. Try again in a few minutes, or call the firm."}
 	}
 	switch coreapi.StatusOf(err) {
 	case http.StatusForbidden:
@@ -325,7 +317,7 @@ type autopayOffBody struct {
 }
 
 // stopAutopayPost turns an autopay off for the signed-in client and shows the result.
-// A cancel LawPay didn't confirm, or a refusal, shows the dashboard with the reason.
+// A cancel the processor didn't confirm, or a refusal, shows the dashboard with the reason.
 func (s *Server) stopAutopayPost(w http.ResponseWriter, r *http.Request, v *viewer) {
 	before, cancelled, err := s.stopAutopay(r.Context(), v, r.PathValue("autopay_id"))
 	if err != nil {
@@ -348,7 +340,7 @@ func (s *Server) stopAutopayPost(w http.ResponseWriter, r *http.Request, v *view
 }
 
 // apiPaymentPlans is GET /api/payment-plans: the Payment plans card as JSON.
-// available is false when the core gave the portal no plan list.
+// available is false when the core gave the portal no plan list; data is then empty.
 func (s *Server) apiPaymentPlans(w http.ResponseWriter, r *http.Request, v *viewer) {
 	c, err := s.choose(r.Context(), v, r.URL.Query().Get("matter_id"))
 	if err != nil {

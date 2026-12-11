@@ -43,7 +43,7 @@ const clientTemplates = `
 {{define "autopay-off"}}{{template "client-top" .}}
 <h1>Autopay is off</h1>
 <p class="matter">{{.Body.Matter}}</p>
-<p data-cancelled="{{.Body.Cancelled}}">Your card won't be charged for invoices on this matter. {{if .Body.Cancelled}}{{.Body.Cancelled}} scheduled {{if eq .Body.Cancelled 1}}charge was{{else}}charges were{{end}} cancelled.{{else}}No charges were scheduled.{{end}}</p>
+<p data-cancelled="{{.Body.Cancelled}}">Your card or bank account won't be charged for invoices on this matter. {{if .Body.Cancelled}}{{.Body.Cancelled}} scheduled {{if eq .Body.Cancelled 1}}charge was{{else}}charges were{{end}} cancelled.{{else}}No charges were scheduled.{{end}}</p>
 <p><a href="{{link .V "/client/home"}}">Back to the dashboard</a></p>
 <p><a href="{{link .V "/client/invoices"}}">See your invoices</a></p>
 {{template "bottom"}}{{end}}

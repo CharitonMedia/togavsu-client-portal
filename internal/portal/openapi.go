@@ -121,13 +121,13 @@ var Endpoints = []endpoint{
 		Summary: "Change a client's portal access. action is grant (send portal access), temporary-password (the answer shows it once), deactivate, or reactivate.",
 		Body:    map[string]any{"matter_id": str("The matter. Left out, the matter in view.")}},
 	{Method: "get", Path: "/api/payment-plans", ID: "listPaymentPlans", Who: "client",
-		Summary: "The client's offered and running payment plans, each with its next date and amount and the core's page link. available is false when the core says payment plans are off for the firm, and then no plans are listed.",
+		Summary: "The client's offered and running payment plans, whichever processor runs each one, with its next date and amount and the core's page link. available is false when the core gave the portal no plan list, and data is then empty.",
 		Query:   []param{qMatterChooses}},
 	{Method: "get", Path: "/api/autopay", ID: "listAutopay", Who: "client",
-		Summary: "The client's invoice autopays that are on, with the cap per invoice, how each is paid (card or bank account), and the charges still scheduled.",
+		Summary: "The client's invoice autopays that are on, with the cap per invoice and the charges still scheduled.",
 		Query:   []param{qMatterChooses}},
 	{Method: "post", Path: "/api/autopay/{autopay_id}/stop", ID: "stopAutopay", Who: "client",
-		Summary: "Turn off autopay as the client. The core cancels the charges the processor still holds; 502 autopay_cancel_failed when the processor didn't confirm, and autopay stays on."},
+		Summary: "Turn off autopay as the client. The core cancels the charges the processor still holds. autopay_cancel_failed (502, or 409 when a charge waits for the firm's check) means the processor didn't confirm, and autopay stays on."},
 }
 
 func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {

@@ -173,14 +173,18 @@ type Payments struct {
 }
 
 // Autopay is an invoice autopay (batch 3 PRD 5.7) the core keeps for a client contact.
-// CancelFails models LawPay not confirming a cancel: the stop answers 502
-// autopay_cancel_failed and the autopay stays on.
+// Processor and ProcessorName say who holds its charges; left empty they are built-in
+// LawPay ("lawpay", "LawPay"). CancelFails models the processor not confirming a cancel:
+// the stop answers autopay_cancel_failed, with CancelStatus (502 when unset), and the
+// autopay stays on. The core answers 409 when a scheduled charge waits for staff.
 type Autopay struct {
-	ID, MatterID, ContactID string
-	CapCents                int64
-	Status                  string // active or stopped
-	Charges                 []map[string]any
-	CancelFails             bool
+	ID, MatterID, ContactID  string
+	Processor, ProcessorName string
+	CapCents                 int64
+	Status                   string // active or stopped
+	Charges                  []map[string]any
+	CancelFails              bool
+	CancelStatus             int
 }
 
 // Core is the fake core.
@@ -1185,7 +1189,12 @@ func (c *Core) autopayJSON(a *Autopay) map[string]any {
 	if charges == nil {
 		charges = []map[string]any{}
 	}
-	return map[string]any{"id": a.ID, "matter_id": a.MatterID, "matter_name": name, "cap_cents": a.CapCents, "status": a.Status, "charges": charges}
+	processor, processorName := a.Processor, a.ProcessorName
+	if processor == "" {
+		processor, processorName = "lawpay", "LawPay"
+	}
+	return map[string]any{"id": a.ID, "matter_id": a.MatterID, "matter_name": name, "processor": processor, "processor_name": processorName,
+		"cap_cents": a.CapCents, "status": a.Status, "charges": charges}
 }
 
 // ownAutopay is the client's own autopay on a matter they read, else nil.
@@ -1223,7 +1232,11 @@ func (c *Core) stopAutopay(w http.ResponseWriter, r *http.Request, p principal) 
 		return
 	}
 	if a.CancelFails {
-		reply(w, http.StatusBadGateway, map[string]any{"code": "autopay_cancel_failed", "message": "LawPay did not confirm the cancel."})
+		status := a.CancelStatus
+		if status == 0 {
+			status = http.StatusBadGateway
+		}
+		reply(w, status, map[string]any{"code": "autopay_cancel_failed", "message": "The processor did not confirm the cancel."})
 		return
 	}
 	a.Status = "stopped"
