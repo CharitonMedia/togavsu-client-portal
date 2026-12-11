@@ -64,7 +64,9 @@ type env struct {
 }
 
 // newEnv starts the core, installs and approves the package and makes the fixtures.
-func newEnv(t *testing.T) *env {
+// newEnv starts the core with the module installed and every permission approved, or
+// every one but decline, which the admin turns down on install.
+func newEnv(t *testing.T, decline ...string) *env {
 	t.Helper()
 	c := coretest.New(t)
 	e := &env{t: t, c: c}
@@ -82,7 +84,11 @@ func newEnv(t *testing.T) *env {
 	}
 	c.TrustKey("Client Portal test key", e.pub)
 	c.Install(e.signed(nil))
-	c.ApproveAll(ID)
+	if len(decline) == 0 {
+		c.ApproveAll(ID)
+	} else {
+		e.decide(decline)
+	}
 
 	e.m1, e.cCasey = c.Open, c.ClientContact
 	e.m4 = c.Walled
@@ -105,6 +111,42 @@ func newEnv(t *testing.T) *env {
 	e.f3 = e.file(e.m3, "Trust agreement.pdf", true, false)
 	e.f4 = e.fileAs(c.Attorney, e.m4, "Walled memo.pdf", true, false)
 	return e
+}
+
+// decide approves every permission the module asks for except the declined ones, through
+// the core's module API, as an admin would on the install screen.
+func (e *env) decide(decline []string) {
+	e.t.Helper()
+	var mod struct {
+		Permissions []struct {
+			Scope    string `json:"scope"`
+			Required bool   `json:"required"`
+		} `json:"permissions"`
+	}
+	if err := jsonInto(e.c.Admin.Must(http.StatusOK, "GET", "/api/v1/modules/"+ID, nil).Body, &mod); err != nil {
+		e.t.Fatal(err)
+	}
+	out := map[string]bool{}
+	for _, s := range decline {
+		out[s] = true
+	}
+	var decisions []map[string]string
+	for _, p := range mod.Permissions {
+		d := "approve"
+		if out[p.Scope] {
+			if p.Required {
+				e.t.Fatalf("%s is required", p.Scope)
+			}
+			d, out[p.Scope] = "decline", false
+		}
+		decisions = append(decisions, map[string]string{"scope": p.Scope, "decision": d})
+	}
+	for s, left := range out {
+		if left {
+			e.t.Fatalf("the module doesn't ask for %s", s)
+		}
+	}
+	e.c.Admin.Must(http.StatusOK, "POST", "/api/v1/modules/"+ID+"/permissions", map[string]any{"decisions": decisions})
 }
 
 // signed is the package the package command builds, signed with the suite's key: edit,

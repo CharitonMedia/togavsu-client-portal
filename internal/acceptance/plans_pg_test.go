@@ -276,7 +276,7 @@ func TestPaymentPlansAndAutopay(t *testing.T) {
 			fmt.Sprintf("then %d payments of %s monthly", offered.InstallmentCount, dollarsOf(offered.InstallmentCents)),
 			"Next payment: "+dollarsOf(nextCents)+" on "+dayOf(nextOn),
 			`target="_top" href="`+html.EscapeString(review)+`">Review and authorize</a>`)
-		lacks(t, home.Body, walled.ID, "Update card")
+		lacks(t, home.Body, walled.ID, "Update card or bank account")
 		// The core page the link opens is the client's own.
 		u, _ := url.Parse(review)
 		if r := e.c.Client.Do("GET", u.Path, nil); r.Code != http.StatusOK {
@@ -297,7 +297,7 @@ func TestPaymentPlansAndAutopay(t *testing.T) {
 		}
 		nextOn, nextCents = e.clientPlan(offered.ID).next()
 		has(t, home.Body, `data-plan-status="active"`, "Active.", "Next payment: "+dollarsOf(nextCents)+" on "+dayOf(nextOn),
-			`target="_top" href="`+html.EscapeString(method)+`">Update card</a>`)
+			`target="_top" href="`+html.EscapeString(method)+`">Update card or bank account</a>`)
 		lacks(t, home.Body, "Review and authorize")
 		if u, _ := url.Parse(method); e.c.Client.Do("GET", u.Path, nil).Code != http.StatusOK {
 			t.Fatal("core method page")
@@ -403,23 +403,44 @@ func TestPaymentPlansAndAutopay(t *testing.T) {
 	})
 
 	t.Run("MOD-CPT-03", func(t *testing.T) {
+		// A processor module without payment.plans.v1 becomes the firm's processor. The
+		// core keeps each plan on the processor it was made with, so the LawPay plan
+		// Avery authorized keeps running, and the core still lists it to its payer and
+		// serves its card page. The card shows it; every page still draws.
 		e.installProcessor()
 		if p, _ := e.c.Client.Must(http.StatusOK, "GET", "/api/v1/payments/hosted-fields", nil).JSON["processor"].(string); p != "pay-proc" {
 			t.Fatalf("processor override not in effect: %q", p)
 		}
+		var core struct {
+			Processor string `json:"processor"`
+			Status    string `json:"status"`
+		}
+		if err := jsonInto(e.c.Client.Must(http.StatusOK, "GET", "/api/v1/payment-plans/"+offered.ID, nil).Body, &core); err != nil {
+			t.Fatal(err)
+		}
+		if core.Processor != "lawpay" || core.Status != "active" {
+			t.Fatalf("the core's plan after the override: %+v", core)
+		}
+		e.setActive(casey, e.m1)
 		for _, who := range []string{casey, drew} {
 			for _, path := range pages {
-				r := e.get(path, e.tok(who))
-				if r.Code != http.StatusOK {
+				if r := e.get(path, e.tok(who)); r.Code != http.StatusOK {
 					t.Errorf("%s %s with a processor override = %d", who, path, r.Code)
 				}
-				lacks(t, r.Body, "Payment plans", "data-plan=", "Review and authorize", "Update card")
 			}
 		}
-		cards, _ := e.planCards(casey, e.m1)
-		if len(cards) != 0 {
-			t.Fatalf("plans under a processor without payment.plans.v1: %+v", cards)
+		method := e.portalLink("payment_method", offered.ID)
+		home := e.get("/client/home", e.tok(casey))
+		has(t, home.Body, "Payment plans", `data-plan="`+offered.ID+`"`, `data-plan-status="active"`,
+			`target="_top" href="`+html.EscapeString(method)+`">Update card or bank account</a>`)
+		if u, _ := url.Parse(method); e.c.Client.Do("GET", u.Path, nil).Code != http.StatusOK {
+			t.Fatal("core method page under the override")
 		}
+		cards, ok := e.planCards(casey, e.m1)
+		if !ok || len(cards) != 1 || cards[0].ID != offered.ID || cards[0].URL != method {
+			t.Fatalf("plans API under the override %+v %v", cards, ok)
+		}
+		lacks(t, e.get("/client/home", e.tok(drew)).Body, "Payment plans", "data-plan=")
 	})
 
 	t.Run("forms", func(t *testing.T) {
@@ -467,4 +488,36 @@ func TestPaymentPlansAndAutopay(t *testing.T) {
 			noSecrets(t, table, dump)
 		}
 	})
+}
+
+// TestMODCPT03PlansHidden is MOD-CPT-03 when the core gives the portal no plans: the
+// admin declined payments:read and a processor module without payment.plans.v1 is the
+// firm's processor. The core refuses the plan and autopay reads, so no plan card or
+// autopay shows, the JSON says available is false, and every page still draws.
+func TestMODCPT03PlansHidden(t *testing.T) {
+	e := newEnv(t, "payments:read", "payments:write")
+	e.c.EnablePaymentPlans()
+	firstOn := time.Now().UTC().AddDate(0, 0, 10).Format("2006-01-02")
+	plan := e.c.OfferPaymentPlan(e.m1, e.cCasey, 600_00, 0, 3, "month", firstOn)
+	e.installProcessor()
+	e.setActive(casey, e.m1)
+	if r := e.c.ModuleClient(ID).Do("GET", "/api/v1/payment-plans?matter_id="+e.m1, nil); r.Code < http.StatusBadRequest {
+		t.Fatalf("the core lists plans to the module without payments:read: %d", r.Code)
+	}
+	for _, who := range []string{casey, drew} {
+		for _, path := range []string{"/client/home", "/client/documents", "/client/invoices", "/client/account", "/client/messages"} {
+			r := e.get(path, e.tok(who))
+			if r.Code != http.StatusOK {
+				t.Errorf("%s %s with plans hidden = %d", who, path, r.Code)
+			}
+			lacks(t, r.Body, "Payment plans", "data-plan=", plan.ID, "Review and authorize", "Update card", "Autopay is on")
+		}
+	}
+	cards, ok := e.planCards(casey, e.m1)
+	if ok || len(cards) != 0 {
+		t.Fatalf("plans API with plans hidden: %+v available=%v", cards, ok)
+	}
+	r := e.get("/api/dashboard", e.tok(casey))
+	want(t, r, http.StatusOK)
+	has(t, r.Body, `"payment_plans":[]`, `"autopays":[]`)
 }

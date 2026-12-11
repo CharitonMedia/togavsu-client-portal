@@ -37,8 +37,9 @@ func stopForm(t *testing.T, body, autopay string) (string, string, url.Values) {
 
 // TestMODCPT02AutopayForm is MOD-CPT-02 on the fake core: the dashboard shows the cap
 // and the charges still scheduled, the stop form posts exactly its fields, a cancel
-// LawPay didn't confirm shows a plain sentence and leaves autopay on, and another
-// client's autopay is neither shown nor stopped. Walls are in the Postgres suite.
+// the processor didn't confirm shows a plain sentence naming it and leaves autopay on,
+// and another client's autopay is neither shown nor stopped. Walls are in the Postgres
+// suite.
 func TestMODCPT02AutopayForm(t *testing.T) {
 	e := newEnv(t)
 	on := &fakecore.Autopay{ID: e.fc.NewID(), MatterID: e.m1.ID, ContactID: e.cCasey.ID, CapCents: 5_000_00, Status: "active", CancelFails: true,
@@ -69,7 +70,7 @@ func TestMODCPT02AutopayForm(t *testing.T) {
 	done := e.postForm(path, tok, fields)
 	want(t, done, http.StatusOK)
 	sandboxHTML(t, done.Body)
-	has(t, done.Body, "<h1>Autopay is off</h1>", "2026-0001 Casey Estate", "1 scheduled charge was cancelled.", "/m/client-portal/client/home?", "/m/client-portal/client/invoices?")
+	has(t, done.Body, "<h1>Autopay is off</h1>", "2026-0001 Casey Estate", "Your card or bank account won't be charged", "1 scheduled charge was cancelled.", "/m/client-portal/client/home?", "/m/client-portal/client/invoices?")
 	e.fc.Lock(func() {
 		if on.Status != "stopped" || on.Charges[0]["status"] != "cancelled" {
 			t.Errorf("after stop %+v", on)
@@ -105,4 +106,48 @@ func TestMODCPT03PlansHiddenWithoutPlans(t *testing.T) {
 	r := e.get("/api/payment-plans", e.tok(e.casey))
 	want(t, r, http.StatusOK)
 	has(t, r.Body, `"data":[]`, `"available":false`)
+}
+
+// TestAutopayOnPaymentModule is MOD-CPT-02 for an autopay a payment module holds (its
+// source charge may have been a card or a bank account): the dashboard shows it like a
+// LawPay one, a cancel the module didn't confirm names the module, not LawPay, and a
+// charge waiting for the firm's check keeps the core's 409.
+func TestAutopayOnPaymentModule(t *testing.T) {
+	e := newEnv(t)
+	on := &fakecore.Autopay{ID: e.fc.NewID(), MatterID: e.m1.ID, ContactID: e.cCasey.ID, Processor: "synthetic-pay", ProcessorName: "Synthetic Pay",
+		CapCents: 750_50, Status: "active", CancelFails: true,
+		Charges: []map[string]any{{"invoice_id": e.i1.ID, "invoice_number": "INV-101", "amount_cents": 700_00, "scheduled_for": "2026-12-01", "status": "scheduled"},
+			{"invoice_id": e.fc.NewID(), "invoice_number": "INV-099", "amount_cents": 100_00, "scheduled_for": "2026-11-01", "status": "paid"}}}
+	e.fc.Lock(func() { e.fc.Autopays = map[string]*fakecore.Autopay{on.ID: on} })
+	e.setActive(e.casey, e.m1.ID)
+
+	home := e.get("/client/home", e.tok(e.casey))
+	want(t, home, http.StatusOK)
+	has(t, home.Body, "Autopay is on, up to $750.50 per invoice.", "Invoice INV-101: $700 on Dec 1, 2026", "Turn off autopay")
+	lacks(t, home.Body, "INV-099")
+	path, tok, fields := stopForm(t, home.Body, on.ID)
+
+	failed := e.postForm(path, tok, fields)
+	want(t, failed, http.StatusBadGateway)
+	has(t, failed.Body, "Synthetic Pay didn&#39;t confirm the cancel, so autopay is still on.")
+	lacks(t, failed.Body, "LawPay")
+	r := e.postJSON("/api/autopay/"+on.ID+"/stop", e.tok(e.casey), nil)
+	if r.Code != http.StatusBadGateway || !strings.Contains(r.Body, `"code":"autopay_cancel_failed"`) || !strings.Contains(r.Body, "Synthetic Pay didn") {
+		t.Fatalf("API stop on a failed module cancel: %d %s", r.Code, r.Body)
+	}
+
+	e.fc.Lock(func() { on.CancelStatus = http.StatusConflict })
+	if r := e.postJSON("/api/autopay/"+on.ID+"/stop", e.tok(e.casey), nil); r.Code != http.StatusConflict || !strings.Contains(r.Body, `"code":"autopay_cancel_failed"`) {
+		t.Fatalf("API stop on a charge waiting for a check: %d %s", r.Code, r.Body)
+	}
+	e.fc.Lock(func() {
+		if on.Status != "active" {
+			t.Error("a refused stop turned autopay off")
+		}
+	})
+
+	r = e.get("/api/autopay", e.tok(e.casey))
+	want(t, r, http.StatusOK)
+	has(t, r.Body, on.ID, `"cap_cents":75050`)
+	lacks(t, r.Body, "INV-099")
 }
