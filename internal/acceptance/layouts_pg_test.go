@@ -45,7 +45,7 @@ func TestStaffScreenLayouts(t *testing.T) {
 	edit := e.get("/staff/inbox?edit=1", tok)
 	has(t, edit.Body, `action="/m/client-portal/layout/panel"`, `id="hidden-panels"`)
 
-	back := "/m/client-portal/staff/inbox?context=stale"
+	back := "/m/client-portal/staff/inbox?context=" + runtimePassword(t)
 	move := url.Values{"context": {tok}, "page": {"inbox"}, "back": {back}, "panel": {"threads"}, "op": {modulekit.PanelUp}, "past": {"actions"}, "edit": {"1"}}
 	res := e.postForm("/layout/panel", tok, move)
 	if loc := res.Header.Get("Location"); res.Code != http.StatusSeeOther || !strings.Contains(loc, "context="+url.QueryEscape(tok)) || !strings.Contains(loc, "edit=1") {
@@ -96,4 +96,107 @@ func TestStaffScreenLayouts(t *testing.T) {
 	if r := e.postForm("/layout/panel", ctok, url.Values{"context": {ctok}, "page": {"inbox"}, "panel": {"filters"}, "op": {modulekit.PanelHide}}); r.Code != http.StatusNotFound {
 		t.Fatalf("a client reached the layout forms: %d", r.Code)
 	}
+}
+
+// layoutJSON is the part of the core's arrangement the suite reads.
+type layoutJSON struct {
+	Page   string `json:"page"`
+	Panels []struct {
+		ID     string `json:"id"`
+		Hidden bool   `json:"hidden"`
+	} `json:"panels"`
+	Setups []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"setups"`
+}
+
+func (l layoutJSON) hidden(panel string) bool {
+	for _, p := range l.Panels {
+		if p.ID == panel {
+			return p.Hidden
+		}
+	}
+	return false
+}
+
+// Agents arrange the staff screens through the module's layout endpoints on the real
+// core, and a conversation opened with its Messages panel hidden leaves the client's
+// messages unread for the firm until the panel is shown.
+func TestLayoutAgentEndpoints(t *testing.T) {
+	e := newEnv(t)
+	tok := e.tok(sam)
+	var l layoutJSON
+	r := e.get("/api/layouts/thread", tok)
+	want(t, r, http.StatusOK)
+	r.json(t, &l)
+	if l.Page != modulekit.LayoutPageID(ID, "thread") || len(l.Panels) != len(layoutPagePanels("thread")) || l.hidden("messages") {
+		t.Fatalf("thread layout: %s", r.Body)
+	}
+	want(t, e.get("/api/layouts/billing", tok), http.StatusNotFound)
+	want(t, e.get("/api/layouts/inbox", e.tok(casey)), http.StatusNotFound)
+
+	th, _ := e.startThread(sam, e.m1, e.cCasey, "Hidden panel", "Please send the deed.")
+	want(t, e.replyAs(casey, th.ID, "Here it is."), http.StatusCreated)
+	if n := e.badge(sam); n != 1 {
+		t.Fatalf("unread before: %d", n)
+	}
+	r = e.postJSON("/api/layouts/thread/panels/messages/hide", tok, nil)
+	want(t, r, http.StatusOK)
+	r.json(t, &l)
+	if !l.hidden("messages") {
+		t.Fatalf("after hide: %s", r.Body)
+	}
+	page := e.get("/staff/thread/"+th.ID, tok)
+	want(t, page, http.StatusOK)
+	if got := panels(page.Body); !slices.Equal(got, []string{"reply", "status"}) {
+		t.Fatalf("hidden Messages panel drawn: %v", got)
+	}
+	if n := e.badge(sam); n != 1 {
+		t.Fatalf("opening with the Messages panel hidden marked the client's message read: %d unread", n)
+	}
+	want(t, e.postJSON("/api/layouts/thread/panels/messages/show", tok, nil), http.StatusOK)
+	want(t, e.get("/staff/thread/"+th.ID, tok), http.StatusOK)
+	if n := e.badge(sam); n != 0 {
+		t.Fatalf("opening with the Messages panel shown left %d unread", n)
+	}
+
+	// Saved setups: save, rename, apply, overwrite, make default, delete, reset.
+	r = e.postJSON("/api/layouts/inbox/setups", tok, map[string]any{"name": "Agent view"})
+	want(t, r, http.StatusOK)
+	r.json(t, &l)
+	if len(l.Setups) != 1 || l.Setups[0].Name != "Agent view" {
+		t.Fatalf("saved: %s", r.Body)
+	}
+	id := l.Setups[0].ID
+	r = e.postJSON("/api/layouts/inbox/setups/"+id+"/rename", tok, map[string]any{"name": "Agent short"})
+	want(t, r, http.StatusOK)
+	r.json(t, &l)
+	if len(l.Setups) != 1 || l.Setups[0].Name != "Agent short" {
+		t.Fatalf("renamed: %s", r.Body)
+	}
+	for _, op := range []string{"apply", "overwrite", "default"} {
+		want(t, e.postJSON("/api/layouts/inbox/setups/"+id+"/"+op, tok, nil), http.StatusOK)
+	}
+	r = e.do(http.MethodDelete, "/api/layouts/inbox/setups/"+id, tok, nil, "")
+	want(t, r, http.StatusOK)
+	r.json(t, &l)
+	if len(l.Setups) != 0 {
+		t.Fatalf("deleted: %s", r.Body)
+	}
+	want(t, e.postJSON("/api/layouts/inbox/reset", tok, map[string]any{}), http.StatusOK)
+	if r := e.postJSON("/api/layouts/inbox/setups", tok, map[string]any{"name": ""}); r.Code != http.StatusBadRequest {
+		t.Fatalf("empty name: %d %s", r.Code, r.Body)
+	}
+
+	// Only an admin sets a role's starting layout; the core decides.
+	if r := e.postJSON("/api/layouts/inbox/role-layout", tok, map[string]any{"role": "staff"}); r.Code != http.StatusForbidden {
+		t.Fatalf("staff set a role layout: %d %s", r.Code, r.Body)
+	}
+	want(t, e.postJSON("/api/layouts/inbox/role-layout", e.tok(ann), map[string]any{"role": "staff"}), http.StatusOK)
+}
+
+// layoutPagePanels is each staff page's panels as the manifest declares them.
+func layoutPagePanels(page string) []string {
+	return map[string][]string{"inbox": {"filters", "actions", "threads"}, "thread": {"messages", "reply", "status"}, "matter": {"threads", "new"}}[page]
 }
