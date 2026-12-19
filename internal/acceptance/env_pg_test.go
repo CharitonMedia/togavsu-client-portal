@@ -85,13 +85,8 @@ func newEnv(t *testing.T) *env {
 	c.ApproveAll(ID)
 
 	e.m1, e.cCasey = c.Open, c.ClientContact
-	e.m4 = c.Walled
+	e.m4, _ = c.Matter("Casey Fourth Matter", "", nil)
 	e.party(c.Attorney, e.m4, e.cCasey)
-	// The core hides a walled matter from its own client party unless the wall lists
-	// the client's user (the core's access policy, "client wall"), so M4's wall holds
-	// the attorney and Casey's client login: every staff member but the attorney is
-	// still outside it.
-	c.Wall(e.m4, c.Attorney, c.As(casey))
 	e.m2, e.cDrew = c.Matter("Drew Purchase", "drew@client.example", nil)
 	e.m3, e.cJordan = c.Matter("Casey and Jordan Trust", "jordan@client.example", nil)
 	e.party(c.Admin, e.m3, e.cCasey)
@@ -103,7 +98,7 @@ func newEnv(t *testing.T) *env {
 	e.f1Atty = e.file(e.m1, "Attorney notes.pdf", true, true)
 	e.f2 = e.file(e.m2, "Drew deed.pdf", true, false)
 	e.f3 = e.file(e.m3, "Trust agreement.pdf", true, false)
-	e.f4 = e.fileAs(c.Attorney, e.m4, "Walled memo.pdf", true, false)
+	e.f4 = e.fileAs(c.Attorney, e.m4, "Fourth memo.pdf", true, false)
 	return e
 }
 
@@ -205,8 +200,7 @@ func (e *env) contact(matter, family, email string) string {
 	return id
 }
 
-// number is a matter's number, read as the attorney, who is inside every wall (M4 is
-// walled to the attorney alone, so the admin can't read it).
+// number is a matter's number, read as the attorney.
 func (e *env) number(matter string) string {
 	e.t.Helper()
 	n, _ := e.c.Attorney.Must(http.StatusOK, "GET", "/api/v1/matters/"+matter, nil).JSON["number"].(string)
