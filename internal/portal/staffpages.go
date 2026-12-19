@@ -359,7 +359,10 @@ func (s *Server) staffThreadPage(w http.ResponseWriter, r *http.Request, v *view
 
 func (s *Server) staffThreadView(w http.ResponseWriter, r *http.Request, v *viewer, id string, status int, note, errText string) {
 	ctx := r.Context()
-	t, ms, err := s.openThread(ctx, v, id)
+	// The layout comes first: a staff member who hid the Messages panel doesn't see the
+	// client's messages, so they stay unread for the firm.
+	lv := s.layoutView(r, "thread", "/staff/thread/"+url.PathEscape(id), nil, v)
+	t, ms, err := s.readThread(ctx, v, id, lv.Visible("messages"))
 	if err != nil {
 		s.fail(w, r, false, err)
 		return
@@ -380,7 +383,7 @@ func (s *Server) staffThreadView(w http.ResponseWriter, r *http.Request, v *view
 			attachable = append(attachable, f)
 		}
 	}
-	s.arranged(w, r, status, "thread", "/staff/thread/"+url.PathEscape(t.ID), nil, staffData{Title: "Messages", V: v, Notice: note, Error: errText,
+	s.arrangedAs(w, r, status, lv, staffData{Title: "Messages", V: v, Notice: note, Error: errText,
 		Body: map[string]any{"Thread": t, "Messages": ms, "Files": attachable, "Max": set.MessageMaxChars}})
 }
 

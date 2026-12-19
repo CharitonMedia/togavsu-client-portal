@@ -1,6 +1,8 @@
 package portal
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -34,10 +36,10 @@ func TestLayoutPagesHaveTemplates(t *testing.T) {
 func TestLayoutFallback(t *testing.T) {
 	core := httptest.NewServer(http.NotFoundHandler())
 	core.Close()
-	s := New(Config{Core: core.URL, Token: "tok"})
+	s := New(Config{Core: core.URL, Token: runtimeToken(t)})
 	r := httptest.NewRequest(http.MethodPost, "/staff/threads/x/messages", nil)
-	d := staffData{Title: "Messages", V: &viewer{Token: "ctx"}, Body: map[string]any{"List": listData{}, "Matters": nil, "Filter": ThreadFilter{}}}
-	sc, err := s.arrange(r, "inbox", "/staff/inbox", nil, d)
+	d := staffData{Title: "Messages", V: &viewer{Token: runtimeToken(t)}, Body: map[string]any{"List": listData{}, "Matters": nil, "Filter": ThreadFilter{}}}
+	sc, err := s.arrange(s.layoutView(r, "inbox", "/staff/inbox", nil, d.V), d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,4 +54,14 @@ func TestLayoutFallback(t *testing.T) {
 	if !strings.Contains(string(sc.Top), "<h1>Messages</h1>") || !strings.Contains(string(sc.Main[len(sc.Main)-1].Body), "No conversations.") {
 		t.Fatalf("drawn: %s %s", sc.Top, sc.Main[len(sc.Main)-1].Body)
 	}
+}
+
+// runtimeToken is a fake token made for one test run, never a fixed string.
+func runtimeToken(t *testing.T) string {
+	t.Helper()
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	return hex.EncodeToString(b)
 }

@@ -78,13 +78,17 @@ type screenPanel struct {
 }
 
 // arranged draws a staff layout page. Each shown panel's body is the template
-// "<page>.<panel>" run with d. path is the screen's GET address in the frame (without
-// /m/client-portal), with params: a page redrawn after a form post still returns its
-// layout forms to the screen, not to the post's address.
+// "<page>.<panel>" run with d; layoutView says what path and params are.
 func (s *Server) arranged(w http.ResponseWriter, r *http.Request, status int, page, path string, params url.Values, d staffData) {
-	sc, err := s.arrange(r, page, path, params, d)
+	s.arrangedAs(w, r, status, s.layoutView(r, page, path, params, d.V), d)
+}
+
+// arrangedAs draws a staff layout page from a layout the caller already resolved, so a
+// screen can check which panels are shown before it loads (or marks read) their data.
+func (s *Server) arrangedAs(w http.ResponseWriter, r *http.Request, status int, lv screenLayout, d staffData) {
+	sc, err := s.arrange(lv, d)
 	if err != nil {
-		s.c.Log("client-portal: page %s: %v", page, err)
+		s.c.Log("client-portal: page %s: %v", lv.Page, err)
 		http.Error(w, "the page could not be drawn", http.StatusInternalServerError)
 		return
 	}
@@ -92,31 +96,47 @@ func (s *Server) arranged(w http.ResponseWriter, r *http.Request, status int, pa
 	s.staffRender(w, status, "staff-screen", d)
 }
 
-func (s *Server) arrange(r *http.Request, page, path string, params url.Values, d staffData) (*screen, error) {
+// screenLayout is the viewer's arrangement of one staff page. Arranged is false when
+// the core couldn't give it, and the page then draws as the manifest declares it.
+type screenLayout struct {
+	modulekit.LayoutView
+	Arranged bool
+}
+
+// layoutView reads the viewer's arrangement of page. path is the screen's GET address
+// in the frame (without /m/client-portal), with params: a page redrawn after a form
+// post still returns its layout forms to the screen, not to the post's address.
+func (s *Server) layoutView(r *http.Request, page, path string, params url.Values, v *viewer) screenLayout {
 	q := url.Values{}
 	for k, vs := range params {
 		q[k] = vs
 	}
-	if d.V != nil {
-		q.Set(modulekit.ContextParam, d.V.Token)
+	if v != nil {
+		q.Set(modulekit.ContextParam, v.Token)
 	}
 	for _, k := range []string{modulekit.EditParam, modulekit.NoticeParam} {
-		if v := r.URL.Query().Get(k); v != "" {
-			q.Set(k, v)
+		if val := r.URL.Query().Get(k); val != "" {
+			q.Set(k, val)
 		}
 	}
 	at := r.Clone(r.Context())
 	at.URL = &url.URL{Path: path, RawQuery: q.Encode()}
 	lv, err := modulekit.LayoutViewFor(at, s.layoutClient(), page, layoutAction)
-	sc := &screen{Page: page, Arranged: err == nil}
+	if err != nil {
+		return screenLayout{LayoutView: standardView(page)}
+	}
+	return screenLayout{LayoutView: lv, Arranged: true}
+}
+
+func (s *Server) arrange(lv screenLayout, d staffData) (*screen, error) {
+	page := lv.Page
+	sc := &screen{Page: page, Arranged: lv.Arranged}
 	var top bytes.Buffer
-	if terr := pages.ExecuteTemplate(&top, page+".top", d); terr != nil {
-		return nil, terr
+	if err := pages.ExecuteTemplate(&top, page+".top", d); err != nil {
+		return nil, err
 	}
 	sc.Top = template.HTML(top.String())
-	if err != nil {
-		lv = standardView(page)
-	} else {
+	if lv.Arranged {
 		sc.Bar, sc.Hidden = lv.Bar(), lv.HiddenPanels("")
 	}
 	for _, side := range []bool{false, true} {
