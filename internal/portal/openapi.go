@@ -2,7 +2,10 @@ package portal
 
 import (
 	"net/http"
+	"sort"
 	"strings"
+
+	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
 
 // param is a query parameter of a JSON endpoint.
@@ -24,6 +27,8 @@ type endpoint struct {
 	Created bool
 	// Raw is a request body's media type when it isn't JSON (an upload chunk).
 	Raw string
+	// More lists answers beyond the shared 400, 401 and 404, by status.
+	More map[string]string
 }
 
 func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
@@ -120,6 +125,40 @@ var Endpoints = []endpoint{
 	{Method: "post", Path: "/api/access/{contact_id}/{action}", ID: "portalAccessAction", Who: "staff",
 		Summary: "Change a client's portal access. action is grant (send portal access), temporary-password (the answer shows it once), deactivate, or reactivate.",
 		Body:    map[string]any{"matter_id": str("The matter. Left out, the matter in view.")}},
+	{Method: "get", Path: "/api/layouts/{page}", ID: "getLayout", Who: "staff", More: layoutAnswers,
+		Summary: "Your arrangement of a staff Messages screen: its panels in order, with column and hidden, your saved setups, and the Reset choices. page is inbox, thread, or matter."},
+	{Method: "post", Path: "/api/layouts/{page}/panels/{panel}/{op}", ID: "moveLayoutPanel", Who: "staff", More: layoutAnswers,
+		Summary: "Hide, show, or move one panel on a staff Messages screen. op is hide, show, up, down, side, or main. The answer is your arrangement after the change, or {\"acknowledged\": true}.",
+		Body:    map[string]any{"past": str("For up and down: the shown panel to move past. Left out, the next shown panel in that column.")}},
+	{Method: "post", Path: "/api/layouts/{page}/setups", ID: "saveLayoutSetup", Who: "staff", More: layoutAnswers,
+		Summary: "Save your current arrangement of a staff Messages screen under a name.",
+		Body: map[string]any{"name": str("The setup's name."),
+			"default": map[string]any{"type": "boolean", "description": "Open this setup when you open the screen."}},
+		Required: []string{"name"}},
+	{Method: "post", Path: "/api/layouts/{page}/setups/{setup_id}/apply", ID: "applyLayoutSetup", Who: "staff", More: layoutAnswers,
+		Summary: "Open one of your saved setups, or the standard layout: setup_id standard, or 00000000-0000-0000-0000-000000000000 as reset_options lists it."},
+	{Method: "post", Path: "/api/layouts/{page}/setups/{setup_id}/default", ID: "defaultLayoutSetup", Who: "staff", More: layoutAnswers,
+		Summary: "Make a saved setup the one that opens with the screen, and open it."},
+	{Method: "post", Path: "/api/layouts/{page}/setups/{setup_id}/rename", ID: "renameLayoutSetup", Who: "staff", More: layoutAnswers,
+		Summary: "Rename one of your saved setups.",
+		Body:    map[string]any{"name": str("The new name.")}, Required: []string{"name"}},
+	{Method: "post", Path: "/api/layouts/{page}/setups/{setup_id}/overwrite", ID: "overwriteLayoutSetup", Who: "staff", More: layoutAnswers,
+		Summary: "Replace a saved setup with your current arrangement."},
+	{Method: "delete", Path: "/api/layouts/{page}/setups/{setup_id}", ID: "deleteLayoutSetup", Who: "staff", More: layoutAnswers,
+		Summary: "Delete one of your saved setups."},
+	{Method: "post", Path: "/api/layouts/{page}/reset", ID: "resetLayout", Who: "staff", More: layoutAnswers,
+		Summary: "Reset a staff Messages screen to a saved setup. Left out, your default setup, or the standard layout when you have none.",
+		Body:    map[string]any{"setup_id": str("The saved setup to open, or standard (also 00000000-0000-0000-0000-000000000000, as reset_options lists it) for the standard layout.")}},
+	{Method: "post", Path: "/api/layouts/{page}/role-layout", ID: "setRoleLayout", Who: "staff", More: layoutAnswers,
+		Summary: "Make your current arrangement the starting layout for everyone with a role. The firm's system decides who may; today that is admins.",
+		Body:    map[string]any{"role": str("The role, such as staff or attorney.")}, Required: []string{"role"}},
+}
+
+// layoutAnswers are the layout endpoints' answers beyond the shared ones.
+var layoutAnswers = map[string]string{
+	"403": "That change isn't allowed for you.",
+	"409": "You have saved as many setups of this screen as you can (layout_limit), you already have a setup with that name (conflict), or the Idempotency-Key was used for a different request (idempotency_conflict).",
+	"503": "The portal can't reach the firm's system right now.",
 }
 
 func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
@@ -133,11 +172,22 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 			if strings.HasPrefix(seg, "{") {
 				name := strings.Trim(seg, "{}")
 				p := map[string]any{"name": name, "in": "path", "required": true, "schema": map[string]string{"type": "string"}}
-				if name == "action" {
+				switch name {
+				case "action":
 					p["schema"] = map[string]any{"type": "string", "enum": []string{"grant", "temporary-password", "deactivate", "reactivate"}}
+				case "page":
+					p["schema"] = map[string]any{"type": "string", "enum": layoutPageIDs()}
+				case "op":
+					p["schema"] = map[string]any{"type": "string", "enum": []string{modulekit.PanelHide, modulekit.PanelShow,
+						modulekit.PanelUp, modulekit.PanelDown, modulekit.PanelSide, modulekit.PanelMain}}
 				}
 				params = append(params, p)
 			}
+		}
+		if strings.HasPrefix(e.Path, "/api/layouts/") && e.Method != "get" {
+			params = append(params, map[string]any{"name": "Idempotency-Key", "in": "header", "required": false,
+				"description": "Optional. Sent again with the same request, the firm's system makes the change once.",
+				"schema":      map[string]string{"type": "string"}})
 		}
 		for _, q := range e.Query {
 			params = append(params, map[string]any{"name": q.Name, "in": "query", "required": q.Required, "description": q.Desc,
@@ -153,6 +203,9 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 				"400": map[string]string{"description": "The request isn't valid; message says what to fix."},
 				"401": map[string]string{"description": "The context token is invalid or expired."},
 				"404": map[string]string{"description": "Not found, or not for this viewer."}}}
+		for st, desc := range e.More {
+			op["responses"].(map[string]any)[st] = map[string]string{"description": desc}
+		}
 		if params != nil {
 			op["parameters"] = params
 		}
@@ -179,4 +232,14 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 			"type": "apiKey", "in": "header", "name": "X-Togavsu-Context-Token",
 			"description": "A context token from POST /api/v1/modules/client-portal/context-tokens. It may also be sent as the context query parameter."}}},
 	})
+}
+
+// layoutPageIDs are the staff pages the layout endpoints take, sorted.
+func layoutPageIDs() []string {
+	ids := make([]string, zero, len(layoutPages))
+	for id := range layoutPages {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
 }

@@ -272,7 +272,7 @@ help:
 | --- | --- | --- |
 | GET `/api/threads?matter_id=&contact_id=&status=` | staff, client | Threads the viewer may see, newest message first |
 | POST `/api/threads` `{matter_id, contact_id, subject, body, file_ids}` | staff, client | Starts a thread; a client's `contact_id` is always their own |
-| GET `/api/threads/{id}` | staff, client | Thread with messages; stamps the other side's messages read |
+| GET `/api/threads/{id}` | staff, client | Thread with messages; stamps the other side's messages read (the staff conversation page does so only while its Messages panel is shown) |
 | POST `/api/threads/{id}/messages` `{body, file_ids}` | staff, client | Replies |
 | POST `/api/threads/{id}/status` `{status}` | staff | active, archived or closed |
 | POST `/api/messages/{id}/retract` | staff author | Retracts the author's own message |
@@ -293,6 +293,12 @@ help:
 | POST `/api/archives` `{matter_id}` | client | Zip of every visible document on the matter |
 | GET `/api/access?matter_id=` | staff | Portal status for each client party |
 | POST `/api/access/{contact_id}/grant`, `/temporary-password`, `/deactivate`, `/reactivate` | staff | Relays to C6 |
+| GET `/api/layouts/{page}` | staff | The viewer's arrangement of a staff screen (page is `inbox`, `thread` or `matter`), passed through from the core's module layout API |
+| POST `/api/layouts/{page}/panels/{panel}/{op}` `{past}` | staff | Hides, shows or moves a panel; `op` is hide, show, up, down, side or main |
+| POST `/api/layouts/{page}/setups` `{name, default}` | staff | Saves the current arrangement as a named setup |
+| POST `/api/layouts/{page}/setups/{setup_id}/apply`, `/default`, `/rename` `{name}`, `/overwrite`; DELETE `/api/layouts/{page}/setups/{setup_id}` | staff | Opens, makes default, renames, overwrites or deletes a saved setup |
+| POST `/api/layouts/{page}/reset` `{setup_id}` | staff | Opens a saved setup, the default setup, or the standard layout (setup_id `standard`) |
+| POST `/api/layouts/{page}/role-layout` `{role}` | staff | Makes the current arrangement a role's starting layout; the core lets only admins |
 
 Staff pages: `/staff/inbox`, `/staff/matter-messages`, `/staff/access`, `/staff/new`, `/staff/widget`, `/staff/badge`, `/staff/search`. Client pages: `/client/home`, `/client/documents`, `/client/invoices`, `/client/messages`, `/client/account`, `/client/access-ended`. A client token on a staff page or endpoint gets 404, and so does a staff token on a client page.
 

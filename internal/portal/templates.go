@@ -5,7 +5,11 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/http"
+	"sort"
+	"strings"
 	"time"
+
+	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
 
 // Pages are server-rendered HTML with HTMX, phone width first. Every link and form in
@@ -32,12 +36,16 @@ var funcs = template.FuncMap{
 	"sign":     signLink,
 	"download": downloadPath,
 	"portal":   func(module, tab string) string { return portalPath(module, tab) },
+	// Staff layout pages (layouts.go) link the core's stylesheet for the layout controls.
+	"coreStyles":     usesCoreStyles,
+	"coreStylesheet": func() string { return modulekit.CoreStylesheet },
 }
 
 const layouts = `
 {{define "head"}}<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}}</title>
+{{if coreStyles .}}<link rel="stylesheet" href="{{coreStylesheet}}">{{end}}
 <link rel="stylesheet" href="/m/client-portal/static/portal.css">
 <script src="/m/client-portal/static/htmx.min.js"></script>
 <script src="/m/client-portal/static/portal.js"></script>
@@ -86,6 +94,14 @@ const layouts = `
 <body data-expired="1"><main><p id="expired-note">Refreshing your session...</p>
 <p id="expired-signin" hidden>Your session ended. <a href="/login" target="_top">Sign in again</a>.</p></main></body></html>{{end}}
 
+{{define "expired-form"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Client Portal</title>
+<link rel="stylesheet" href="/m/client-portal/static/portal.css">
+<script src="/m/client-portal/static/portal.js"></script></head>
+<body data-expired="1"{{if .Retried}} data-signin="1"{{end}}><main><p id="expired-note">Refreshing your session...</p>
+<p id="expired-signin" hidden>Your session ended. <a href="/login" target="_top">Sign in again</a>.</p>
+{{if not .Retried}}<form id="expired-resubmit" method="post" action="{{.Action}}">{{range .Fields}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}<input type="hidden" name="{{.RetriedField}}" value="1"></form>{{end}}
+</main></body></html>{{end}}
+
 {{define "thread-messages"}}<ol class="messages">
 {{range .}}<li class="msg {{.AuthorKind}}" id="msg-{{.ID}}">
   <div class="meta"><strong>{{.AuthorName}}</strong> <time>{{when .CreatedAt}}</time>{{if .ReadAt}} <span class="read">Read</span>{{end}}</div>
@@ -125,4 +141,43 @@ func renderMessage(w http.ResponseWriter, status int, msg string) {
 // for a fresh token and reloads once.
 func (s *Server) renderExpired(w http.ResponseWriter, _ *http.Request) {
 	render(w, http.StatusUnauthorized, "expired", nil)
+}
+
+// retriedField marks a layout form sent again after its token expired, so a second
+// refusal asks the person to sign in again instead of trying forever.
+const retriedField = "_retried"
+
+// isLayoutForm is a plain post of one of the setup bar's or Customize buttons' forms.
+func isLayoutForm(r *http.Request) bool {
+	return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/layout/") &&
+		strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded")
+}
+
+type formField struct{ Name, Value string }
+
+// renderExpiredForm answers a layout form whose context token expired. Reloading the
+// form's address would lose the change (the address takes only posts), so the page
+// holds the form's fields: the page script asks the parent frame for a fresh token and
+// sends the same form again once, with that token. A second refusal asks the person
+// to sign in again.
+func (s *Server) renderExpiredForm(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	d := struct {
+		Action, RetriedField string
+		Retried              bool
+		Fields               []formField
+	}{Action: "/m/" + ID + r.URL.Path, RetriedField: retriedField, Retried: r.PostForm.Get(retriedField) != ""}
+	keys := make([]string, zero, len(r.PostForm))
+	for k := range r.PostForm {
+		if k != modulekit.ContextParam && k != retriedField {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		for _, v := range r.PostForm[k] {
+			d.Fields = append(d.Fields, formField{Name: k, Value: v})
+		}
+	}
+	render(w, http.StatusUnauthorized, "expired-form", d)
 }

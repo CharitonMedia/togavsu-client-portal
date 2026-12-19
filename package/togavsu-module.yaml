@@ -46,6 +46,10 @@ permissions:
     reason: Show each client's portal status on the matter.
   - scope: client_access:write
     reason: Create a client's portal sign-in, and later reset it or turn it off.
+  - scope: layouts:read
+    reason: Show each person's arrangement of the staff Messages screens.
+  - scope: layouts:write
+    reason: Save each person's changes to how the staff Messages screens are arranged.
   - scope: views:lawpay-docuseal.signature_requests:read
     required: false
     reason: List documents waiting for the client's signature.
@@ -180,6 +184,35 @@ settings:
     label: Dashboard welcome text for clients
     type: string
     default: ""
+# Staff screens each person arranges (PRD 8.6): panels in the order each screen draws
+# them before anyone changes it. internal/portal/layouts.go draws them in the viewer's
+# order. The client's portal tabs are not arranged.
+layout_pages:
+  - id: inbox
+    title: Messages
+    panels:
+      - id: filters
+        title: Filter
+      - id: actions
+        title: New message
+      - id: threads
+        title: Conversations
+  - id: thread
+    title: Conversation
+    panels:
+      - id: messages
+        title: Messages
+      - id: reply
+        title: Reply
+      - id: status
+        title: Conversation status
+  - id: matter
+    title: Matter messages
+    panels:
+      - id: threads
+        title: Conversations
+      - id: new
+        title: New message
 help:
   heading: Client Portal
   pages:
@@ -236,11 +269,27 @@ help:
         message itself.
 
         **Read receipts.** "Read" shows under your message once the client opens the
-        conversation. Opening a conversation marks the client's messages read.
+        conversation. Opening a conversation marks the client's messages read, but
+        only when its Messages panel is shown.
 
         **Closing.** **Archive** hides a conversation from the inbox; it stays
         readable. **Close** stops new messages from either side. **Retract** removes
         your own message; the client then sees "Message removed".
+
+        **Arranging.** On the inbox, a matter's Messages tab, and a conversation,
+        click **Customize** to move, hide, or show panels. Only you see your
+        arrangement; **Save as** keeps it under a name.
+
+        **Agent endpoints.** Agents arrange these screens with the same JSON calls the
+        Customize buttons use, under /m/client-portal/api/layouts/ followed by the
+        screen: inbox, thread, or matter. GET reads your arrangement. POST
+        panels/(panel)/(op) hides, shows, or moves a panel; op is hide, show, up,
+        down, side, or main. POST setups saves a setup by name. Under
+        setups/(setup id), POST apply, default, rename, or overwrite, or DELETE it.
+        POST reset opens a saved setup or the standard layout; send standard as the
+        setup id for the standard layout. POST role-layout sets a role's starting
+        layout, which only admins may do. A setup name you already use is refused
+        with 409 conflict. The module's openapi.json lists every call.
     - id: access
       title: Giving a client portal access
       keywords: [portal access, temporary password, resend, reset]
