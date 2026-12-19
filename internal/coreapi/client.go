@@ -34,9 +34,11 @@ type Error struct {
 	Status int
 	Code   string
 	Detail string
-	Field  string
-	Method string
-	Path   string
+	// Message is the core's line for the person (the problem's message key).
+	Message string
+	Field   string
+	Method  string
+	Path    string
 }
 
 func (e *Error) Error() string {
@@ -112,13 +114,14 @@ func (c *Client) Raw(ctx context.Context, rq Request) (*http.Response, error) {
 		defer resp.Body.Close()
 		e := &Error{Status: resp.StatusCode, Method: rq.Method, Path: rq.Path}
 		var p struct {
-			Code   string `json:"code"`
-			Detail string `json:"detail"`
-			Field  string `json:"field"`
+			Code    string `json:"code"`
+			Detail  string `json:"detail"`
+			Message string `json:"message"`
+			Field   string `json:"field"`
 		}
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 		if json.Unmarshal(raw, &p) == nil {
-			e.Code, e.Detail, e.Field = p.Code, p.Detail, p.Field
+			e.Code, e.Detail, e.Message, e.Field = p.Code, p.Detail, p.Message, p.Field
 		}
 		return nil, e
 	}
