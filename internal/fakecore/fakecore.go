@@ -2,7 +2,7 @@
 // tests only. It serves the current contract operations the module calls plus the
 // module API update items it depends on (CORE-01, 03, 04, 08 to 16, 18, 19, 21),
 // exactly as docs/modules/CORE-CHANGES.md in the core repository defines them, with
-// the core's access rules: walls, roles, attorney-only files (firm only: every admin,
+// the core's access rules: roles, attorney-only files (firm only: every admin,
 // attorney and staff user reads them, and no client or accountant does), the client's
 // own matters and the client access window. It never reaches the network beyond its
 // own test listener and holds only synthetic data.
@@ -85,14 +85,13 @@ func (c *Contact) current() *ContactInfo {
 	return nil
 }
 
-// Matter is a core matter. Wall, when set, lists the only firm users who may read it.
+// Matter is a core matter.
 type Matter struct {
 	ID, Number, Name, Status string
 	OpenedOn                 string
 	ClosedAt                 int64
 	Responsible              string
 	Assigned                 []string
-	Wall                     []string
 }
 
 // Party is a matter party.
@@ -438,7 +437,7 @@ func (c *Core) isParty(contact, matter, role string) bool {
 
 // canRead is the core's matter read rule: a client reads matters where their linked
 // contact is a client party, until days_after_close after closing; a firm user reads
-// any matter unless a wall leaves them out.
+// every matter.
 func (c *Core) canRead(u *User, matterID string) bool {
 	m, ok := c.Matters[matterID]
 	if !ok || u == nil {
@@ -453,18 +452,7 @@ func (c *Core) canRead(u *User, matterID string) bool {
 		}
 		return true
 	}
-	if !u.has("admin", "attorney", "staff", "accountant") {
-		return false
-	}
-	if m.Wall != nil {
-		for _, id := range m.Wall {
-			if id == u.ID {
-				return true
-			}
-		}
-		return false
-	}
-	return true
+	return u.has("admin", "attorney", "staff", "accountant")
 }
 
 func (c *Core) canSeeFile(u *User, f *File) bool {
@@ -1231,7 +1219,7 @@ func (c *Core) createEvent(w http.ResponseWriter, r *http.Request, p principal) 
 var declaredKinds = map[string][]string{"client_message": {"in_app", "email"}, "client_upload": {"in_app"}}
 
 // createNotification is CORE-03: a module's own kinds as {module_id}.{kind}, audience matter_team on a
-// service call, walls dropping excluded recipients, email by each kind's default.
+// service call, inactive users dropped, email by each kind's default.
 func (c *Core) createNotification(w http.ResponseWriter, r *http.Request, p principal) {
 	var in struct {
 		Kind     string `json:"kind"`

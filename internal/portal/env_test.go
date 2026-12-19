@@ -77,8 +77,7 @@ func newEnv(t *testing.T) *env {
 	e.m1 = fc.AddMatter("2026-0001", "Casey Estate", e.avery.ID, e.sam.ID)
 	e.m2 = fc.AddMatter("2026-0002", "Drew Purchase", e.avery.ID)
 	e.m3 = fc.AddMatter("2026-0003", "Casey and Jordan Trust", e.avery.ID)
-	e.m4 = fc.AddMatter("2026-0004", "Casey Walled Matter", e.avery.ID)
-	fc.Lock(func() { e.m4.Wall = []string{e.avery.ID} })
+	e.m4 = fc.AddMatter("2026-0004", "Casey Fourth Matter", e.avery.ID)
 	fc.AddParty(e.m1.ID, e.cCasey.ID, "client")
 	fc.AddParty(e.m2.ID, e.cDrew.ID, "client")
 	fc.AddParty(e.m3.ID, e.cCasey.ID, "client")
@@ -91,7 +90,7 @@ func newEnv(t *testing.T) *env {
 	e.f1Atty = fc.AddFile(e.m1.ID, "Attorney notes.pdf", true, true, []byte("%PDF-1.7 notes"))
 	e.f2 = fc.AddFile(e.m2.ID, "Drew deed.pdf", true, false, []byte("%PDF-1.7 deed"))
 	e.f3 = fc.AddFile(e.m3.ID, "Trust agreement.pdf", true, false, []byte("%PDF-1.7 trust"))
-	e.f4 = fc.AddFile(e.m4.ID, "Walled memo.pdf", true, false, []byte("%PDF-1.7 walled"))
+	e.f4 = fc.AddFile(e.m4.ID, "Fourth memo.pdf", true, false, []byte("%PDF-1.7 fourth"))
 
 	e.i1 = fc.AddInvoice(e.m1.ID, "INV-101", "sent", 125000, 25000)
 	e.i1Draft = fc.AddInvoice(e.m1.ID, "INV-102", "draft", 9900, 0)

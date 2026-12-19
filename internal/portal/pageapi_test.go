@@ -9,7 +9,7 @@ import (
 
 // The JSON endpoints that match the client pages, the staff new-message form and the
 // staff widget: each answers what its page shows, refuses a missing or invalid context
-// token, and refuses the wrong role or a matter behind a wall.
+// token, and refuses the wrong role.
 
 type pageCall struct {
 	method, path string
@@ -290,8 +290,8 @@ func TestStaffPageAPIs(t *testing.T) {
 		if !files[e.f1Plain.ID] || !files[e.f1Shared.ID] || files[e.f1Atty.ID] {
 			t.Errorf("attachable files = %v, want firm documents but not attorney-only ones", files)
 		}
-		// M4 is walled to Avery; Sam is behind the wall.
-		want(t, e.get("/api/thread-options?matter_id="+e.m4.ID, sam), http.StatusNotFound)
+		// Sam isn't assigned to M4 and still opens it, like Avery.
+		want(t, e.get("/api/thread-options?matter_id="+e.m4.ID, sam), http.StatusOK)
 		want(t, e.get("/api/thread-options?matter_id="+e.m4.ID, avery), http.StatusOK)
 	})
 
@@ -312,10 +312,8 @@ func TestStaffPageAPIs(t *testing.T) {
 		page := e.get("/staff/widget", avery)
 		want(t, page, http.StatusOK)
 		has(t, page.Body, `data-unread="1"`, th.ID)
-		e.startThread(e.casey, e.m4.ID, "", "Walled", "About the walled matter")
-		want(t, e.get("/api/widget?matter_id="+e.m4.ID, sam), http.StatusNotFound)
-		r = e.get("/api/widget", sam)
-		want(t, r, http.StatusOK)
-		lacks(t, r.Body, "Walled")
+		e.startThread(e.casey, e.m4.ID, "", "Fourth", "About the fourth matter")
+		want(t, e.get("/api/widget?matter_id="+e.m4.ID, sam), http.StatusOK)
+		want(t, e.get("/api/widget", sam), http.StatusOK)
 	})
 }

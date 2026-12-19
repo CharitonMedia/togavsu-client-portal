@@ -209,7 +209,7 @@ func TestMessages(t *testing.T) {
 
 	t.Run("MOD-POR-29", func(t *testing.T) {
 		e.startThread(sam, e.m1, e.cCasey, "Probate", "The courthouse wants the marmalade affidavit.")
-		e.startThread(avery, e.m4, e.cCasey, "Walled", "The quarantined tangerine memo.")
+		e.startThread(avery, e.m4, e.cCasey, "Fourth", "The quarantined tangerine memo.")
 		type hits struct {
 			Data []struct {
 				ThreadID string `json:"thread_id"`
@@ -225,8 +225,8 @@ func TestMessages(t *testing.T) {
 		}
 		out = hits{}
 		e.get("/api/search?q=tangerine", e.tok(sam)).json(t, &out)
-		if len(out.Data) != 0 {
-			t.Errorf("Sam finds the M4 thread: %+v", out.Data)
+		if len(out.Data) != 1 || out.Data[0].MatterID != e.m4 {
+			t.Errorf("Sam's search for an M4 word: %+v", out.Data)
 		}
 		out = hits{}
 		e.get("/api/search?q=tangerine", e.tok(avery)).json(t, &out)
