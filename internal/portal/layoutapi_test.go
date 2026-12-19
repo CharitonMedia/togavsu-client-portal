@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
 
 // layoutCore is a fake core for the layout agent endpoints: it verifies context tokens
@@ -123,7 +125,10 @@ func TestLayoutAPIRoutes(t *testing.T) {
 		{"POST", "/api/layouts/thread/setups/" + setup + "/rename", `{"name":"Short"}`, base + "/setups/" + setup + "/rename", `{"name":"Short"}`},
 		{"POST", "/api/layouts/thread/setups/" + setup + "/overwrite", "", base + "/setups/" + setup + "/overwrite", "{}"},
 		{"DELETE", "/api/layouts/thread/setups/" + setup, "", base + "/setups/" + setup, ""},
-		{"POST", "/api/layouts/thread/reset", `{"setup_id":"standard"}`, base + "/reset", `{"setup_id":"standard"}`},
+		{"POST", "/api/layouts/thread/reset", `{"setup_id":"` + setup + `"}`, base + "/reset", `{"setup_id":"` + setup + `"}`},
+		// "standard", as the API documents it, reaches the core as its standard setup id.
+		{"POST", "/api/layouts/thread/reset", `{"setup_id":"standard"}`, base + "/reset", `{"setup_id":"` + string(modulekit.LayoutStandard) + `"}`},
+		{"POST", "/api/layouts/thread/setups/standard/apply", "", base + "/setups/" + string(modulekit.LayoutStandard) + "/apply", "{}"},
 		{"POST", "/api/layouts/thread/role-layout", `{"role":"staff"}`, base + "/role-layout", `{"role":"staff"}`},
 	}
 	for _, c := range cases {
@@ -193,6 +198,9 @@ func TestLayoutAPIErrors(t *testing.T) {
 		{http.StatusForbidden, "forbidden", "forbidden", http.StatusForbidden},
 		{http.StatusNotFound, "not_found", "not_found", http.StatusNotFound},
 		{http.StatusConflict, "layout_limit", "layout_limit", http.StatusConflict},
+		{http.StatusConflict, "conflict", "conflict", http.StatusConflict},
+		{http.StatusConflict, "idempotency_conflict", "idempotency_conflict", http.StatusConflict},
+		{http.StatusForbidden, "scope_denied", "scope_denied", http.StatusForbidden},
 		{http.StatusUnauthorized, "unauthenticated", "unauthenticated", http.StatusUnauthorized},
 		{http.StatusInternalServerError, "internal", "core_unavailable", http.StatusBadGateway},
 	}
@@ -207,7 +215,7 @@ func TestLayoutAPIErrors(t *testing.T) {
 		if w.Code != c.wantState || out.Code != c.wantCode || out.Status != c.wantState {
 			t.Fatalf("%s: %d %+v, want %d %s", c.code, w.Code, out, c.wantState, c.wantCode)
 		}
-		if c.code == "layout_limit" && out.Message != "Core says no." {
+		if c.wantState == http.StatusConflict && out.Message != "Core says no." {
 			t.Fatalf("the core's line was dropped: %+v", out)
 		}
 	}

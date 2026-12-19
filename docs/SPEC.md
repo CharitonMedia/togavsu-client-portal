@@ -297,7 +297,7 @@ help:
 | POST `/api/layouts/{page}/panels/{panel}/{op}` `{past}` | staff | Hides, shows or moves a panel; `op` is hide, show, up, down, side or main |
 | POST `/api/layouts/{page}/setups` `{name, default}` | staff | Saves the current arrangement as a named setup |
 | POST `/api/layouts/{page}/setups/{setup_id}/apply`, `/default`, `/rename` `{name}`, `/overwrite`; DELETE `/api/layouts/{page}/setups/{setup_id}` | staff | Opens, makes default, renames, overwrites or deletes a saved setup |
-| POST `/api/layouts/{page}/reset` `{setup_id}` | staff | Opens a saved setup, the default setup, or the standard layout |
+| POST `/api/layouts/{page}/reset` `{setup_id}` | staff | Opens a saved setup, the default setup, or the standard layout (setup_id `standard`) |
 | POST `/api/layouts/{page}/role-layout` `{role}` | staff | Makes the current arrangement a role's starting layout; the core lets only admins |
 
 Staff pages: `/staff/inbox`, `/staff/matter-messages`, `/staff/access`, `/staff/new`, `/staff/widget`, `/staff/badge`, `/staff/search`. Client pages: `/client/home`, `/client/documents`, `/client/invoices`, `/client/messages`, `/client/account`, `/client/access-ended`. A client token on a staff page or endpoint gets 404, and so does a staff token on a client page.

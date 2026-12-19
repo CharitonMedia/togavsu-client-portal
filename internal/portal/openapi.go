@@ -136,7 +136,7 @@ var Endpoints = []endpoint{
 			"default": map[string]any{"type": "boolean", "description": "Open this setup when you open the screen."}},
 		Required: []string{"name"}},
 	{Method: "post", Path: "/api/layouts/{page}/setups/{setup_id}/apply", ID: "applyLayoutSetup", Who: "staff", More: layoutAnswers,
-		Summary: "Open one of your saved setups, or standard for the screen as it first comes."},
+		Summary: "Open one of your saved setups, or the standard layout: setup_id standard, or 00000000-0000-0000-0000-000000000000 as reset_options lists it."},
 	{Method: "post", Path: "/api/layouts/{page}/setups/{setup_id}/default", ID: "defaultLayoutSetup", Who: "staff", More: layoutAnswers,
 		Summary: "Make a saved setup the one that opens with the screen, and open it."},
 	{Method: "post", Path: "/api/layouts/{page}/setups/{setup_id}/rename", ID: "renameLayoutSetup", Who: "staff", More: layoutAnswers,
@@ -148,7 +148,7 @@ var Endpoints = []endpoint{
 		Summary: "Delete one of your saved setups."},
 	{Method: "post", Path: "/api/layouts/{page}/reset", ID: "resetLayout", Who: "staff", More: layoutAnswers,
 		Summary: "Reset a staff Messages screen to a saved setup. Left out, your default setup, or the standard layout when you have none.",
-		Body:    map[string]any{"setup_id": str("The saved setup to open, or standard.")}},
+		Body:    map[string]any{"setup_id": str("The saved setup to open, or standard (also 00000000-0000-0000-0000-000000000000, as reset_options lists it) for the standard layout.")}},
 	{Method: "post", Path: "/api/layouts/{page}/role-layout", ID: "setRoleLayout", Who: "staff", More: layoutAnswers,
 		Summary: "Make your current arrangement the starting layout for everyone with a role. The firm's system decides who may; today that is admins.",
 		Body:    map[string]any{"role": str("The role, such as staff or attorney.")}, Required: []string{"role"}},
@@ -157,7 +157,7 @@ var Endpoints = []endpoint{
 // layoutAnswers are the layout endpoints' answers beyond the shared ones.
 var layoutAnswers = map[string]string{
 	"403": "That change isn't allowed for you.",
-	"409": "You have saved as many setups of this screen as you can.",
+	"409": "You have saved as many setups of this screen as you can (layout_limit), you already have a setup with that name (conflict), or the Idempotency-Key was used for a different request (idempotency_conflict).",
 	"503": "The portal can't reach the firm's system right now.",
 }
 
@@ -183,6 +183,11 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 				}
 				params = append(params, p)
 			}
+		}
+		if strings.HasPrefix(e.Path, "/api/layouts/") && e.Method != "get" {
+			params = append(params, map[string]any{"name": "Idempotency-Key", "in": "header", "required": false,
+				"description": "Optional. Sent again with the same request, the firm's system makes the change once.",
+				"schema":      map[string]string{"type": "string"}})
 		}
 		for _, q := range e.Query {
 			params = append(params, map[string]any{"name": q.Name, "in": "query", "required": q.Required, "description": q.Desc,

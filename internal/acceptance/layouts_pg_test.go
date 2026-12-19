@@ -169,6 +169,9 @@ func TestLayoutAgentEndpoints(t *testing.T) {
 		t.Fatalf("saved: %s", r.Body)
 	}
 	id := l.Setups[0].ID
+	if r := e.postJSON("/api/layouts/inbox/setups", tok, map[string]any{"name": "Agent view"}); r.Code != http.StatusConflict || !strings.Contains(r.Body, `"conflict"`) {
+		t.Fatalf("a second setup with the same name: %d %s", r.Code, r.Body)
+	}
 	r = e.postJSON("/api/layouts/inbox/setups/"+id+"/rename", tok, map[string]any{"name": "Agent short"})
 	want(t, r, http.StatusOK)
 	r.json(t, &l)
@@ -185,6 +188,31 @@ func TestLayoutAgentEndpoints(t *testing.T) {
 		t.Fatalf("deleted: %s", r.Body)
 	}
 	want(t, e.postJSON("/api/layouts/inbox/reset", tok, map[string]any{}), http.StatusOK)
+
+	// "standard", as the API documents it, opens the standard layout for apply and
+	// reset, the same as the all-zero id the core lists under reset_options.
+	for _, restore := range []func() resp{
+		func() resp { return e.postJSON("/api/layouts/inbox/setups/standard/apply", tok, nil) },
+		func() resp {
+			return e.postJSON("/api/layouts/inbox/reset", tok, map[string]any{"setup_id": "standard"})
+		},
+		func() resp {
+			return e.postJSON("/api/layouts/inbox/setups/"+string(modulekit.LayoutStandard)+"/apply", tok, nil)
+		},
+	} {
+		r = e.postJSON("/api/layouts/inbox/panels/filters/hide", tok, nil)
+		want(t, r, http.StatusOK)
+		r.json(t, &l)
+		if !l.hidden("filters") {
+			t.Fatalf("filters not hidden: %s", r.Body)
+		}
+		r = restore()
+		want(t, r, http.StatusOK)
+		r.json(t, &l)
+		if l.hidden("filters") {
+			t.Fatalf("the standard layout was not opened: %s", r.Body)
+		}
+	}
 	if r := e.postJSON("/api/layouts/inbox/setups", tok, map[string]any{"name": ""}); r.Code != http.StatusBadRequest {
 		t.Fatalf("empty name: %d %s", r.Code, r.Body)
 	}

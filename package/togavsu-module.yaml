@@ -286,9 +286,10 @@ help:
         panels/(panel)/(op) hides, shows, or moves a panel; op is hide, show, up,
         down, side, or main. POST setups saves a setup by name. Under
         setups/(setup id), POST apply, default, rename, or overwrite, or DELETE it.
-        POST reset opens a saved setup or the standard layout, and POST role-layout
-        sets a role's starting layout, which only admins may do. The module's
-        openapi.json lists every call.
+        POST reset opens a saved setup or the standard layout; send standard as the
+        setup id for the standard layout. POST role-layout sets a role's starting
+        layout, which only admins may do. A setup name you already use is refused
+        with 409 conflict. The module's openapi.json lists every call.
     - id: access
       title: Giving a client portal access
       keywords: [portal access, temporary password, resend, reset]
