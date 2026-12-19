@@ -234,3 +234,50 @@ func TestLayoutOpenAPIHeaders(t *testing.T) {
 		t.Fatalf("apply summary: %s", s)
 	}
 }
+
+// The New message page links the core's stylesheet too: its form swaps in the arranged
+// conversation with HTMX, which keeps the old head, so the layout styles must already
+// be on the page for a two-column setup to draw in two columns.
+func TestStaffPagesLinkCoreStyles(t *testing.T) {
+	d := staffData{Title: "New message", V: &viewer{Token: runtimeToken(t)}, Body: map[string]any{"Matters": nil}}
+	w := httptest.NewRecorder()
+	render(w, http.StatusOK, "staff-new", d)
+	b := w.Body.String()
+	if w.Code != http.StatusOK || !strings.Contains(b, `href="`+modulekit.CoreStylesheet+`"`) || !strings.Contains(b, `hx-target="body"`) {
+		t.Fatalf("New message page: status %d, core stylesheet %v", w.Code, strings.Contains(b, modulekit.CoreStylesheet))
+	}
+	if strings.Index(b, modulekit.CoreStylesheet) > strings.Index(b, "portal.css") {
+		t.Fatal("the core stylesheet must come ahead of the module's")
+	}
+	if usesCoreStyles(clientData{}) {
+		t.Fatal("client pages don't link the core stylesheet")
+	}
+}
+
+// A core that answers the layout read with no panels, or without a panel the manifest
+// declares, is treated as unavailable: the screen draws every panel in the manifest's
+// order with no setup bar, not an empty screen under working setup controls.
+func TestLayoutIncompleteAnswer(t *testing.T) {
+	inbox := layoutPages["inbox"]
+	for name, panels := range map[string][]map[string]any{
+		"empty":   {},
+		"partial": {{"id": inbox.Panels[0].ID, "title": inbox.Panels[0].Title, "column": "main"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{"page": modulekit.LayoutPageID(ID, "inbox"), "panels": panels})
+			}))
+			t.Cleanup(core.Close)
+			s := New(Config{Core: core.URL, Token: runtimeToken(t)})
+			d := staffData{Title: "Messages", V: &viewer{Token: runtimeToken(t)}, Body: map[string]any{"List": listData{}, "Matters": nil, "Filter": ThreadFilter{}}}
+			sc, err := s.arrange(s.layoutView(httptest.NewRequest(http.MethodGet, "/staff/inbox", nil), "inbox", "/staff/inbox", nil, d.V), d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sc.Arranged || sc.Bar != "" || len(sc.Main) != len(inbox.Panels) {
+				t.Fatalf("arranged %v, bar %v, main panels %d, want %d", sc.Arranged, sc.Bar != "", len(sc.Main), len(inbox.Panels))
+			}
+		})
+	}
+}

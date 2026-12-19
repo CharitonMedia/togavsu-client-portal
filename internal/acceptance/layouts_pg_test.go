@@ -228,3 +228,86 @@ func TestLayoutAgentEndpoints(t *testing.T) {
 func layoutPagePanels(page string) []string {
 	return map[string][]string{"inbox": {"filters", "actions", "threads"}, "thread": {"messages", "reply", "status"}, "matter": {"threads", "new"}}[page]
 }
+
+// setupsJSON is the part of the core's arrangement the setup checks read.
+type setupsJSON struct {
+	Panels []struct {
+		ID     string `json:"id"`
+		Hidden bool   `json:"hidden"`
+		Side   bool   `json:"side"`
+	} `json:"panels"`
+	Setups     []struct{ ID, Name string } `json:"setups"`
+	Current    string                      `json:"current"`
+	SetupLimit int                         `json:"setup_limit"`
+	CanSave    bool                        `json:"can_save"`
+}
+
+// shape is the arrangement as the screen draws it: each panel in order with its column
+// and whether it is hidden.
+func (l setupsJSON) shape() []string {
+	var out []string
+	for _, p := range l.Panels {
+		out = append(out, p.ID+map[bool]string{true: ":side", false: ":main"}[p.Side]+map[bool]string{true: ":hidden", false: ""}[p.Hidden])
+	}
+	return out
+}
+
+// Through the module's endpoints on the real core: Reset brings back the exact
+// arrangement saved as the person's default, a role's starting layout set by an admin
+// is what a staff member's standard reset opens, and a save past the setup limit is
+// refused with layout_limit and saves nothing.
+func TestLayoutAgentSetupsRestoreAndLimit(t *testing.T) {
+	e := newEnv(t)
+	tok := e.tok(sam)
+	read := func(r resp) setupsJSON {
+		t.Helper()
+		want(t, r, http.StatusOK)
+		var l setupsJSON
+		r.json(t, &l)
+		return l
+	}
+
+	// A customized default comes back exactly.
+	read(e.postJSON("/api/layouts/inbox/panels/filters/hide", tok, nil))
+	mine := read(e.postJSON("/api/layouts/inbox/panels/threads/side", tok, nil)).shape()
+	saved := read(e.postJSON("/api/layouts/inbox/setups", tok, map[string]any{"name": "Mine", "default": true}))
+	if len(saved.Setups) != 1 || saved.Current != "Mine" {
+		t.Fatalf("saved: %d setups, current %q", len(saved.Setups), saved.Current)
+	}
+	read(e.postJSON("/api/layouts/inbox/panels/filters/show", tok, nil))
+	read(e.postJSON("/api/layouts/inbox/panels/threads/main", tok, nil))
+	back := read(e.postJSON("/api/layouts/inbox/reset", tok, map[string]any{}))
+	if !slices.Equal(back.shape(), mine) || back.Current != "Mine" {
+		t.Fatalf("reset to the default: %v current %q, want %v", back.shape(), back.Current, mine)
+	}
+
+	// An admin's starting layout for staff is what a staff member's standard reset opens.
+	admin := e.tok(ann)
+	read(e.postJSON("/api/layouts/inbox/panels/actions/hide", admin, nil))
+	want(t, e.postJSON("/api/layouts/inbox/role-layout", admin, map[string]any{"role": "staff"}), http.StatusOK)
+	std := read(e.postJSON("/api/layouts/inbox/reset", tok, map[string]any{"setup_id": "standard"}))
+	for _, p := range std.Panels {
+		if want := p.ID == "actions"; p.Hidden != want || p.Side {
+			t.Fatalf("staff standard reset after the admin's starting layout: %v", std.shape())
+		}
+	}
+
+	// Saves up to the limit work; one more is refused and nothing is written.
+	l := read(e.get("/api/layouts/inbox", tok))
+	if l.SetupLimit < len(l.Setups)+1 {
+		t.Fatalf("setup limit %d with %d saved", l.SetupLimit, len(l.Setups))
+	}
+	for i := len(l.Setups); i < l.SetupLimit; i++ {
+		read(e.postJSON("/api/layouts/inbox/setups", tok, map[string]any{"name": "Setup " + string(rune('A'+i))}))
+	}
+	l = read(e.get("/api/layouts/inbox", tok))
+	if len(l.Setups) != l.SetupLimit || l.CanSave {
+		t.Fatalf("at the limit: %d setups, limit %d, can save %v", len(l.Setups), l.SetupLimit, l.CanSave)
+	}
+	if r := e.postJSON("/api/layouts/inbox/setups", tok, map[string]any{"name": "One too many"}); r.Code != http.StatusConflict || !strings.Contains(r.Body, `"layout_limit"`) {
+		t.Fatalf("a save past the limit: status %d, layout_limit %v", r.Code, strings.Contains(r.Body, "layout_limit"))
+	}
+	if l = read(e.get("/api/layouts/inbox", tok)); len(l.Setups) != l.SetupLimit {
+		t.Fatalf("after the refused save: %d setups, limit %d", len(l.Setups), l.SetupLimit)
+	}
+}

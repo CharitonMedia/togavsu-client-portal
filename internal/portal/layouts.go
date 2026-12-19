@@ -146,10 +146,28 @@ func (s *Server) layoutView(r *http.Request, page, path string, params url.Value
 	at := r.Clone(ctx)
 	at.URL = &url.URL{Path: path, RawQuery: q.Encode()}
 	lv, err := modulekit.LayoutViewFor(at, s.layoutClient(), page, layoutAction)
-	if err != nil {
+	if err != nil || !completeLayout(page, lv.Arrangement) {
 		return screenLayout{LayoutView: standardView(page)}
 	}
 	return screenLayout{LayoutView: lv, Arranged: true}
+}
+
+// completeLayout reports whether the core's answer names every panel the manifest
+// declares for page. An answer with no panels, or one missing a panel, would draw an
+// empty or partial screen under a working setup bar, so it is treated like a core
+// that didn't answer and the screen draws in the manifest's order.
+func completeLayout(page string, a modulekit.LayoutArrangement) bool {
+	got := map[string]bool{}
+	for _, p := range a.Panels {
+		got[p.ID] = true
+	}
+	for _, p := range layoutPages[page].Panels {
+		if !got[p.ID] {
+			return false
+		}
+	}
+	// The manifest declares at least one panel per page, so a full match is never empty.
+	return true
 }
 
 func (s *Server) arrange(lv screenLayout, d staffData) (*screen, error) {
@@ -229,9 +247,12 @@ func (s *Server) layoutForms() http.HandlerFunc {
 	})
 }
 
-// usesCoreStyles reports whether a page draws the core's layout controls, so its head
-// links the core's stylesheet ahead of the module's.
+// usesCoreStyles reports whether a page's head links the core's stylesheet ahead of
+// the module's. Every staff page links it, not only the arranged ones: a staff form
+// that posts with HTMX (New message, Retract) swaps in the arranged conversation
+// without its head, so the page it came from must already have the layout styles or
+// a two-column setup would draw as one stacked column.
 func usesCoreStyles(d any) bool {
-	sd, ok := d.(staffData)
-	return ok && sd.Screen != nil
+	_, ok := d.(staffData)
+	return ok
 }
