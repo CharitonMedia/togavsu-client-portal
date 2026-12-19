@@ -6,6 +6,8 @@ import (
 	"html/template"
 	"net/http"
 	"time"
+
+	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
 
 // Pages are server-rendered HTML with HTMX, phone width first. Every link and form in
@@ -32,12 +34,16 @@ var funcs = template.FuncMap{
 	"sign":     signLink,
 	"download": downloadPath,
 	"portal":   func(module, tab string) string { return portalPath(module, tab) },
+	// Staff layout pages (layouts.go) link the core's stylesheet for the layout controls.
+	"coreStyles":     usesCoreStyles,
+	"coreStylesheet": func() string { return modulekit.CoreStylesheet },
 }
 
 const layouts = `
 {{define "head"}}<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}}</title>
+{{if coreStyles .}}<link rel="stylesheet" href="{{coreStylesheet}}">{{end}}
 <link rel="stylesheet" href="/m/client-portal/static/portal.css">
 <script src="/m/client-portal/static/htmx.min.js"></script>
 <script src="/m/client-portal/static/portal.js"></script>

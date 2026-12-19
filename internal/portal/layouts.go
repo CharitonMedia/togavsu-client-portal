@@ -1,0 +1,164 @@
+package portal
+
+import (
+	"bytes"
+	"html/template"
+	"net/http"
+	"net/url"
+
+	clientportal "github.com/CharitonMedia/togavsu-client-portal"
+	"github.com/CharitonMedia/togavsu/pkg/modulekit"
+)
+
+// Staff screen layouts (PRD 8.6). The staff Messages screens listed under layout_pages
+// in the manifest are drawn as panels in the viewer's order: the core keeps every
+// person's arrangement and saved setups, so a paralegal and an attorney can each put
+// the parts they use first. The setup bar and Customize buttons are the kit's plain
+// forms; they post to /m/client-portal/layout/..., which makes the change as the
+// viewer and sends the frame back to the screen. A layout changes only the order and
+// what is shown; every read still goes to the core as the viewer. The client's portal
+// tabs are not arranged here.
+
+// layoutAction is the frame address the layout forms post to.
+const layoutAction = "/m/" + ID + "/layout"
+
+// layoutPages are the manifest's layout_pages by id: each screen's panels in the order
+// the screen draws them before anyone arranges it.
+var layoutPages = func() map[string]modulekit.LayoutPage {
+	files, err := clientportal.Files()
+	if err != nil {
+		panic(err)
+	}
+	m, err := modulekit.ParseManifest(files[clientportal.ManifestFile])
+	if err != nil {
+		panic(err)
+	}
+	out := map[string]modulekit.LayoutPage{}
+	for _, p := range m.LayoutPages {
+		out[p.ID] = p
+	}
+	return out
+}()
+
+func (s *Server) layoutClient() modulekit.LayoutClient {
+	return modulekit.LayoutClient{Core: s.c.Core, Token: s.c.Token, Module: ID, HTTP: s.c.HTTP}
+}
+
+// standardView is page as the manifest declares it, with no setup bar: what a screen
+// draws when the core can't give the viewer's arrangement, so the screen still works.
+func standardView(page string) modulekit.LayoutView {
+	lp := layoutPages[page]
+	a := modulekit.LayoutArrangement{Page: modulekit.LayoutPageID(ID, page), Title: lp.Title}
+	for _, p := range lp.Panels {
+		col := "main"
+		if p.Side {
+			col = "side"
+		}
+		a.Panels = append(a.Panels, modulekit.LayoutPanel{ID: p.ID, Title: p.Title, Tab: p.Tab, Column: col, Side: p.Side, Hidden: p.Hidden})
+	}
+	return modulekit.LayoutView{Page: page, Arrangement: a}
+}
+
+// screen is an arranged staff page: the setup bar, the shown panels of each column in
+// the viewer's order with their bodies drawn, and the Customize list of hidden panels.
+type screen struct {
+	Page     string
+	Arranged bool
+	Top      template.HTML
+	Bar      template.HTML
+	Main     []screenPanel
+	Side     []screenPanel
+	Hidden   template.HTML
+}
+
+type screenPanel struct {
+	ID, Title string
+	Buttons   template.HTML
+	Body      template.HTML
+}
+
+// arranged draws a staff layout page. Each shown panel's body is the template
+// "<page>.<panel>" run with d. path is the screen's GET address in the frame (without
+// /m/client-portal), with params: a page redrawn after a form post still returns its
+// layout forms to the screen, not to the post's address.
+func (s *Server) arranged(w http.ResponseWriter, r *http.Request, status int, page, path string, params url.Values, d staffData) {
+	sc, err := s.arrange(r, page, path, params, d)
+	if err != nil {
+		s.c.Log("client-portal: page %s: %v", page, err)
+		http.Error(w, "the page could not be drawn", http.StatusInternalServerError)
+		return
+	}
+	d.Screen = sc
+	s.staffRender(w, status, "staff-screen", d)
+}
+
+func (s *Server) arrange(r *http.Request, page, path string, params url.Values, d staffData) (*screen, error) {
+	q := url.Values{}
+	for k, vs := range params {
+		q[k] = vs
+	}
+	if d.V != nil {
+		q.Set(modulekit.ContextParam, d.V.Token)
+	}
+	for _, k := range []string{modulekit.EditParam, modulekit.NoticeParam} {
+		if v := r.URL.Query().Get(k); v != "" {
+			q.Set(k, v)
+		}
+	}
+	at := r.Clone(r.Context())
+	at.URL = &url.URL{Path: path, RawQuery: q.Encode()}
+	lv, err := modulekit.LayoutViewFor(at, s.layoutClient(), page, layoutAction)
+	sc := &screen{Page: page, Arranged: err == nil}
+	var top bytes.Buffer
+	if terr := pages.ExecuteTemplate(&top, page+".top", d); terr != nil {
+		return nil, terr
+	}
+	sc.Top = template.HTML(top.String())
+	if err != nil {
+		lv = standardView(page)
+	} else {
+		sc.Bar, sc.Hidden = lv.Bar(), lv.HiddenPanels("")
+	}
+	for _, side := range []bool{false, true} {
+		for _, p := range lv.Column("", side) {
+			var buf bytes.Buffer
+			if err := pages.ExecuteTemplate(&buf, page+"."+p.ID, d); err != nil {
+				return nil, err
+			}
+			sp := screenPanel{ID: p.ID, Title: p.Title, Buttons: lv.Buttons(p.ID), Body: template.HTML(buf.String())}
+			if side {
+				sc.Side = append(sc.Side, sp)
+			} else {
+				sc.Main = append(sc.Main, sp)
+			}
+		}
+	}
+	return sc, nil
+}
+
+// layoutForms serves the setup bar's and Customize buttons' forms for firm users. It
+// sends the frame back with the form's context token, which the page keeps fresh, in
+// place of the one the screen was opened with.
+func (s *Server) layoutForms() http.HandlerFunc {
+	kit := modulekit.LayoutFormHandler(s.layoutClient())
+	return s.staffPage(func(w http.ResponseWriter, r *http.Request, _ *viewer) {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "the form could not be read", http.StatusBadRequest)
+			return
+		}
+		if back, err := url.Parse(r.PostForm.Get("back")); err == nil && back.Path != "" {
+			bq := back.Query()
+			bq.Set(modulekit.ContextParam, r.PostForm.Get(modulekit.ContextParam))
+			back.RawQuery = bq.Encode()
+			r.PostForm.Set("back", back.String())
+		}
+		kit.ServeHTTP(w, r)
+	})
+}
+
+// usesCoreStyles reports whether a page draws the core's layout controls, so its head
+// links the core's stylesheet ahead of the module's.
+func usesCoreStyles(d any) bool {
+	sd, ok := d.(staffData)
+	return ok && sd.Screen != nil
+}

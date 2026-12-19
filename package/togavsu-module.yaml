@@ -180,6 +180,35 @@ settings:
     label: Dashboard welcome text for clients
     type: string
     default: ""
+# Staff screens each person arranges (PRD 8.6): panels in the order each screen draws
+# them before anyone changes it. internal/portal/layouts.go draws them in the viewer's
+# order. The client's portal tabs are not arranged.
+layout_pages:
+  - id: inbox
+    title: Messages
+    panels:
+      - id: filters
+        title: Filter
+      - id: actions
+        title: New message
+      - id: threads
+        title: Conversations
+  - id: thread
+    title: Conversation
+    panels:
+      - id: messages
+        title: Messages
+      - id: reply
+        title: Reply
+      - id: status
+        title: Conversation status
+  - id: matter
+    title: Matter messages
+    panels:
+      - id: threads
+        title: Conversations
+      - id: new
+        title: New message
 help:
   heading: Client Portal
   pages:
@@ -241,6 +270,10 @@ help:
         **Closing.** **Archive** hides a conversation from the inbox; it stays
         readable. **Close** stops new messages from either side. **Retract** removes
         your own message; the client then sees "Message removed".
+
+        **Arranging.** On the inbox, a matter's Messages tab, and a conversation,
+        click **Customize** to move, hide, or show panels. Only you see your
+        arrangement; **Save as** keeps it under a name.
     - id: access
       title: Giving a client portal access
       keywords: [portal access, temporary password, resend, reset]

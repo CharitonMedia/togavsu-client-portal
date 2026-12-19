@@ -105,6 +105,7 @@ func (s *Server) Handler() http.Handler {
 
 	// Staff pages.
 	m.HandleFunc("GET /staff/inbox", s.staffPage(s.inboxPage))
+	m.HandleFunc("POST /layout/", s.layoutForms())
 	m.HandleFunc("GET /staff/matter-messages", s.staffPage(s.matterMessagesPage))
 	m.HandleFunc("GET /staff/thread/{thread_id}", s.staffPage(s.staffThreadPage))
 	m.HandleFunc("POST /staff/threads", s.staffPage(s.staffNewThreadPost))
