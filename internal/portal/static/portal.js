@@ -25,6 +25,10 @@
     if (!b || !t) return;
     b.setAttribute("data-context", t);
     b.setAttribute("hx-vals", JSON.stringify({ context: t }));
+    // Forms that carry the token in a field (the layout forms and the inbox filters)
+    // send the fresh one too.
+    var fields = document.querySelectorAll("input[type=hidden][name=context]");
+    for (var j = 0; j < fields.length; j++) fields[j].value = t;
     var links = document.querySelectorAll("a[href*='context='], form[action*='context=']");
     for (var i = 0; i < links.length; i++) {
       var attr = links[i].tagName === "A" ? "href" : "action";
@@ -39,6 +43,21 @@
   // An expired page: get a fresh token and reload once; a second failure asks the
   // client to sign in again.
   function expiredPage() {
+    if (document.body.getAttribute("data-signin")) { showSignIn(); return; }
+    // A layout form that expired: send the same form again once, with a fresh token.
+    var form = document.getElementById("expired-resubmit");
+    if (form) {
+      askParent(function (t) {
+        if (!t) { showSignIn(); return; }
+        var input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "context";
+        input.value = t;
+        form.appendChild(input);
+        form.submit();
+      });
+      return;
+    }
     var u = new URL(location.href);
     if (u.searchParams.get(retriedParam)) { showSignIn(); return; }
     askParent(function (t) {

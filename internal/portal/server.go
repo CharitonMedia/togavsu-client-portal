@@ -50,6 +50,9 @@ type Config struct {
 	HTTP  *http.Client
 	Now   func() time.Time
 	Log   func(format string, args ...any)
+	// LayoutWait bounds the read of a viewer's screen arrangement; zero is
+	// LayoutWaitDefault.
+	LayoutWait time.Duration
 }
 
 // Server is the module's HTTP server.
@@ -303,6 +306,10 @@ func (s *Server) guard(h handler, allowed func(*viewer) bool, api bool) http.Han
 		if errors.Is(err, errNoToken) {
 			if api {
 				writeJSONError(w, &apiError{Status: http.StatusUnauthorized, Code: "unauthenticated", Message: "The context token is invalid or expired."})
+				return
+			}
+			if isLayoutForm(r) {
+				s.renderExpiredForm(w, r)
 				return
 			}
 			s.renderExpired(w, r)

@@ -2,9 +2,12 @@ package portal
 
 import (
 	"bytes"
+	"context"
 	"html/template"
 	"net/http"
 	"net/url"
+	"strings"
+	"time"
 
 	clientportal "github.com/CharitonMedia/togavsu-client-portal"
 	"github.com/CharitonMedia/togavsu/pkg/modulekit"
@@ -21,6 +24,25 @@ import (
 
 // layoutAction is the frame address the layout forms post to.
 const layoutAction = "/m/" + ID + "/layout"
+
+// LayoutWaitDefault bounds the read of the viewer's arrangement, and only that read
+// (Config.LayoutWait, the serve flag -layout-wait): a core that takes the call and
+// never answers must not hold the screen, so after this wait the screen draws in the
+// manifest's order with no setup bar. The screen's data reads keep the request's
+// context.
+const LayoutWaitDefault = "3s"
+
+// layoutWait is Config.LayoutWait, or LayoutWaitDefault when it isn't set.
+func (s *Server) layoutWait() time.Duration {
+	if s.c.LayoutWait > time.Duration(zero) {
+		return s.c.LayoutWait
+	}
+	d, err := time.ParseDuration(LayoutWaitDefault)
+	if err != nil {
+		panic(err)
+	}
+	return d
+}
 
 // layoutPages are the manifest's layout_pages by id: each screen's panels in the order
 // the screen draws them before anyone arranges it.
@@ -119,7 +141,9 @@ func (s *Server) layoutView(r *http.Request, page, path string, params url.Value
 			q.Set(k, val)
 		}
 	}
-	at := r.Clone(r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), s.layoutWait())
+	defer cancel()
+	at := r.Clone(ctx)
 	at.URL = &url.URL{Path: path, RawQuery: q.Encode()}
 	lv, err := modulekit.LayoutViewFor(at, s.layoutClient(), page, layoutAction)
 	if err != nil {
@@ -136,16 +160,36 @@ func (s *Server) arrange(lv screenLayout, d staffData) (*screen, error) {
 		return nil, err
 	}
 	sc.Top = template.HTML(top.String())
+	// Draw each shown panel's body first. A panel whose body is empty this time (it has
+	// nothing to show for this item) is left out of the columns, and out of the view the
+	// Customize buttons are worked out from, so Move up and Move down only step past
+	// panels the person can see.
+	bodies := map[string]template.HTML{}
+	for _, p := range lv.Arrangement.Panels {
+		if p.Hidden {
+			continue
+		}
+		var buf bytes.Buffer
+		if err := pages.ExecuteTemplate(&buf, page+"."+p.ID, d); err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(buf.String()) != "" {
+			bodies[p.ID] = template.HTML(buf.String())
+		}
+	}
+	drawn := lv.LayoutView
+	drawn.Arrangement.Panels = nil
+	for _, p := range lv.Arrangement.Panels {
+		if _, ok := bodies[p.ID]; ok || p.Hidden {
+			drawn.Arrangement.Panels = append(drawn.Arrangement.Panels, p)
+		}
+	}
 	if lv.Arranged {
-		sc.Bar, sc.Hidden = lv.Bar(), lv.HiddenPanels("")
+		sc.Bar, sc.Hidden = drawn.Bar(), drawn.HiddenPanels("")
 	}
 	for _, side := range []bool{false, true} {
-		for _, p := range lv.Column("", side) {
-			var buf bytes.Buffer
-			if err := pages.ExecuteTemplate(&buf, page+"."+p.ID, d); err != nil {
-				return nil, err
-			}
-			sp := screenPanel{ID: p.ID, Title: p.Title, Buttons: lv.Buttons(p.ID), Body: template.HTML(buf.String())}
+		for _, p := range drawn.Column("", side) {
+			sp := screenPanel{ID: p.ID, Title: p.Title, Buttons: drawn.Buttons(p.ID), Body: bodies[p.ID]}
 			if side {
 				sc.Side = append(sc.Side, sp)
 			} else {
@@ -161,9 +205,18 @@ func (s *Server) arrange(lv screenLayout, d staffData) (*screen, error) {
 // place of the one the screen was opened with.
 func (s *Server) layoutForms() http.HandlerFunc {
 	kit := modulekit.LayoutFormHandler(s.layoutClient())
-	return s.staffPage(func(w http.ResponseWriter, r *http.Request, _ *viewer) {
+	return s.staffPage(func(w http.ResponseWriter, r *http.Request, v *viewer) {
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "the form could not be read", http.StatusBadRequest)
+			return
+		}
+		// One viewer per request: the change is made with the token the guard checked.
+		// A form whose context differs from it (a header or address naming someone
+		// else) is refused.
+		if posted := r.PostForm.Get(modulekit.ContextParam); posted == "" {
+			r.PostForm.Set(modulekit.ContextParam, v.Token)
+		} else if posted != v.Token {
+			renderMessage(w, http.StatusForbidden, "This form doesn't match your session. Reload the page and try again.")
 			return
 		}
 		if back, err := url.Parse(r.PostForm.Get("back")); err == nil && back.Path != "" {

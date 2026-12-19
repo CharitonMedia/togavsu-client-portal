@@ -82,7 +82,7 @@ const staffTemplates = `
 {{.Bar}}
 <div class="matter-grid{{if not .Side}} one{{end}}">
 <div class="matter-main">
-{{range .Main}}{{template "screen-panel" .}}{{else}}<p>Every panel on this page is hidden.{{if $.Screen.Arranged}} Click Customize to show one.{{end}}</p>{{end}}
+{{range .Main}}{{template "screen-panel" .}}{{else}}{{if not .Side}}<p>Every panel on this page is hidden.{{if $.Screen.Arranged}} Click Customize to show one.{{end}}</p>{{end}}{{end}}
 </div>
 {{if .Side}}<aside class="matter-side" aria-label="Side panels">
 {{range .Side}}{{template "screen-panel" .}}{{end}}
