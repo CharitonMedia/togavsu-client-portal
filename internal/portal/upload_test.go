@@ -65,7 +65,7 @@ func TestWindowStep(t *testing.T) {
 
 func TestTemplatesParse(t *testing.T) {
 	for _, name := range []string{"home", "access-ended", "pick", "documents", "invoices", "client-messages", "account",
-		"inbox", "staff-thread", "matter-messages", "staff-new", "widget", "search", "access", "expired", "message"} {
+		"staff-screen", "inbox.filters", "thread.messages", "matter.threads", "staff-new", "widget", "search", "access", "expired", "message"} {
 		if pages.Lookup(name) == nil {
 			t.Errorf("template %q missing", name)
 		}

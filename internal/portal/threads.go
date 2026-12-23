@@ -300,17 +300,20 @@ func (s *Server) attachments(ctx context.Context, thread string) (map[string][]A
 // messages read. When a client's opening stamps any staff message, one client-visible
 // "viewed" row goes on the timeline.
 func (s *Server) openThread(ctx context.Context, v *viewer, id string) (Thread, []Message, error) {
+	return s.readThread(ctx, v, id, true)
+}
+
+// readThread is openThread; markRead false leaves the other side's messages unread, for
+// a screen that doesn't show them (a staff member who hid the Messages panel).
+func (s *Server) readThread(ctx context.Context, v *viewer, id string, markRead bool) (Thread, []Message, error) {
 	t, err := s.visibleThread(ctx, v, id)
 	if err != nil {
 		return Thread{}, nil, err
 	}
-	res, err := s.c.DB.ExecContext(ctx, `UPDATE messages SET read_at = $1, updated_at = $1
-  WHERE thread_id = $2 AND author_kind = $3 AND read_at IS NULL AND status = 'active'`, s.now(), t.ID, otherKind(v))
-	if err != nil {
-		return Thread{}, nil, err
-	}
-	if n, _ := res.RowsAffected(); n > int64(zero) && v.isClient() {
-		s.event(ctx, v, "client_portal.message_viewed", "client_portal.thread", t.ID, t.MatterID, "Client viewed portal messages", true)
+	if markRead {
+		if err := s.markRead(ctx, v, t); err != nil {
+			return Thread{}, nil, err
+		}
 	}
 	ms, err := s.messages(ctx, v, t)
 	if err != nil {
@@ -324,6 +327,19 @@ func (s *Server) openThread(ctx context.Context, v *viewer, id string) (Thread, 
 		}
 	}
 	return t, ms, nil
+}
+
+// markRead stamps the other side's unread messages in t read.
+func (s *Server) markRead(ctx context.Context, v *viewer, t Thread) error {
+	res, err := s.c.DB.ExecContext(ctx, `UPDATE messages SET read_at = $1, updated_at = $1
+  WHERE thread_id = $2 AND author_kind = $3 AND read_at IS NULL AND status = 'active'`, s.now(), t.ID, otherKind(v))
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > int64(zero) && v.isClient() {
+		s.event(ctx, v, "client_portal.message_viewed", "client_portal.thread", t.ID, t.MatterID, "Client viewed portal messages", true)
+	}
+	return nil
 }
 
 // NewThread is a request to start a thread.

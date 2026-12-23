@@ -71,6 +71,7 @@ func serve(args []string) {
 	host := fs.String("db-host", "postgres:5432", "Postgres host:port")
 	name := fs.String("db-name", "togavsu", "database name")
 	header := fs.String("read-header-timeout", "10s", "HTTP read-header timeout")
+	layoutWait := fs.String("layout-wait", portal.LayoutWaitDefault, "how long a staff screen waits for the viewer's layout before it draws the standard order")
 	_ = fs.Parse(args)
 	u := url.URL{Scheme: "postgres", User: url.UserPassword(secret(*dir, "togavsu_db_role"), secret(*dir, "togavsu_db_password")), Host: *host, Path: "/" + *name}
 	db, err := sql.Open("pgx", u.String())
@@ -81,7 +82,11 @@ func serve(args []string) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	srv := portal.New(portal.Config{Core: *core, Token: secret(*dir, "togavsu_api_token"), DB: db})
+	wait, err := time.ParseDuration(*layoutWait)
+	if err != nil {
+		log.Fatal(err)
+	}
+	srv := portal.New(portal.Config{Core: *core, Token: secret(*dir, "togavsu_api_token"), DB: db, LayoutWait: wait})
 	log.Printf("client-portal listening on %s", *listen)
 	log.Fatal((&http.Server{Addr: *listen, Handler: srv.Handler(), ReadHeaderTimeout: timeout}).ListenAndServe())
 }

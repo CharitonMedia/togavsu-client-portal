@@ -11,41 +11,43 @@ const staffTemplates = `
 {{define "thread-list"}}<ul class="threads">{{range .Threads}}<li data-thread="{{.ID}}"><a href="{{link $.V (print "/staff/thread/" .ID)}}">{{if .Subject}}{{.Subject}}{{else}}Conversation{{end}}</a>
   <span class="who">{{.ContactName}}</span> <span class="matter">{{.MatterLabel}}</span>{{if .Unread}} <span class="unread" data-unread="{{.Unread}}">{{.Unread}} unread</span>{{end}}{{if ne .Status "active"}} <span class="status">{{.Status}}</span>{{end}}</li>{{else}}<li>No conversations.</li>{{end}}</ul>{{end}}
 
-{{define "inbox"}}{{template "staff-top" .}}
-<h1>Messages</h1>
-<form method="get" action="/m/client-portal/staff/inbox" class="filters">
+{{define "inbox.top"}}<h1>Messages</h1>{{end}}
+
+{{define "inbox.filters"}}<form method="get" action="/m/client-portal/staff/inbox" class="filters">
   <input type="hidden" name="context" value="{{.V.Token}}">
   <label>Matter <select name="matter_id"><option value="">All matters</option>{{range .Body.Matters}}<option value="{{.ID}}"{{if eq .ID $.Body.Filter.MatterID}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
   <label>Status <select name="status"><option value="">Current</option><option value="active"{{if eq .Body.Filter.Status "active"}} selected{{end}}>Active</option><option value="closed"{{if eq .Body.Filter.Status "closed"}} selected{{end}}>Closed</option><option value="archived"{{if eq .Body.Filter.Status "archived"}} selected{{end}}>Archived</option></select></label>
   {{if .Body.Filter.ContactID}}<input type="hidden" name="contact_id" value="{{.Body.Filter.ContactID}}">{{end}}
-  <button>Filter</button></form>
-<p><a class="button" href="{{link .V "/staff/new"}}">New message</a></p>
-{{template "thread-list" .Body.List}}
-{{template "bottom"}}{{end}}
+  <button>Filter</button></form>{{end}}
 
-{{define "staff-thread"}}{{template "staff-top" .}}
-{{with .Body.Thread}}<section class="thread" data-thread="{{.ID}}" data-status="{{.Status}}">
+{{define "inbox.actions"}}<p><a class="button" href="{{link .V "/staff/new"}}">New message</a></p>{{end}}
+
+{{define "inbox.threads"}}{{template "thread-list" .Body.List}}{{end}}
+
+{{define "thread.top"}}{{with .Body.Thread}}<section class="thread" data-thread="{{.ID}}" data-status="{{.Status}}">
 <h1>{{if .Subject}}{{.Subject}}{{else}}Conversation{{end}}</h1>
 <p><span class="who">{{.ContactName}}</span> · <span class="matter">{{.MatterLabel}}</span> · {{.Status}}</p>
-{{end}}
-<ol class="messages">{{range .Body.Messages}}<li class="msg {{.AuthorKind}}" id="msg-{{.ID}}">
+</section>{{end}}{{end}}
+
+{{define "thread.messages"}}<ol class="messages">{{range .Body.Messages}}<li class="msg {{.AuthorKind}}" id="msg-{{.ID}}">
   <div class="meta"><strong>{{.AuthorName}}</strong> <time>{{when .CreatedAt}}</time>{{if .ReadAt}} <span class="read">Read</span>{{end}}</div>
   {{if .Removed}}<p class="removed">Message removed</p>{{else}}<p class="body">{{.Body}}</p>
   {{if .Attachments}}<ul class="attachments">{{range .Attachments}}<li data-file="{{.FileID}}">{{.Name}}</li>{{end}}</ul>{{end}}
   {{if and (eq .AuthorKind "staff") (eq .AuthorUserID $.V.UserID)}}<form method="post" action="{{link $.V (print "/staff/messages/" .ID "/retract")}}" hx-post="{{link $.V (print "/staff/messages/" .ID "/retract")}}" hx-target="body"><button>Retract</button></form>{{end}}{{end}}
-</li>{{end}}</ol>
-{{with .Body.Thread}}
+</li>{{end}}</ol>{{end}}
+
+{{define "thread.reply"}}{{with .Body.Thread}}
 {{if eq .Status "closed"}}<p>This conversation is closed.</p>{{else}}
 <form method="post" action="{{link $.V (print "/staff/threads/" .ID "/messages")}}" hx-post="{{link $.V (print "/staff/threads/" .ID "/messages")}}" hx-target="body">
   <label>Reply<textarea name="body" required maxlength="{{$.Body.Max}}"></textarea></label>
   {{if $.Body.Files}}<fieldset><legend>Attach documents (attaching shares the document with the client)</legend>{{range $.Body.Files}}<label><input type="checkbox" name="file_ids" value="{{.ID}}"> {{.Name}}{{if not .SharedWithClient}} (not shared yet){{end}}</label>{{end}}</fieldset>{{end}}
-  <button>Send</button></form>{{end}}
-<form method="post" class="status" action="{{link $.V (print "/staff/threads/" .ID "/status")}}" hx-post="{{link $.V (print "/staff/threads/" .ID "/status")}}" hx-target="body">
+  <button>Send</button></form>{{end}}{{end}}{{end}}
+
+{{define "thread.status"}}{{with .Body.Thread}}<form method="post" class="status" action="{{link $.V (print "/staff/threads/" .ID "/status")}}" hx-post="{{link $.V (print "/staff/threads/" .ID "/status")}}" hx-target="body">
   {{if ne .Status "active"}}<button name="status" value="active">Reopen</button>{{end}}
   {{if ne .Status "archived"}}<button name="status" value="archived">Archive</button>{{end}}
   {{if ne .Status "closed"}}<button name="status" value="closed">Close</button>{{end}}
-</form>{{end}}
-{{template "bottom"}}{{end}}
+</form>{{end}}{{end}}
 
 {{define "confirm-retract"}}{{template "staff-top" .}}
 <h1>Retract this message?</h1>
@@ -68,11 +70,33 @@ const staffTemplates = `
   <button>Send</button>{{else if .Body.Matter}}<p>This matter has no client party to write to.</p>{{end}}
 </form>{{end}}
 
-{{define "matter-messages"}}{{template "staff-top" .}}
-<h1>Messages</h1>
-{{template "thread-list" .Body.List}}
-{{if eq .Body.Matter.Status "open"}}<details class="new"><summary>New message</summary>{{template "new-thread-form" .}}</details>{{else}}<p>Messages start only on open matters.</p>{{end}}
+{{define "matter.top"}}<h1>Messages</h1>{{end}}
+
+{{define "matter.threads"}}{{template "thread-list" .Body.List}}{{end}}
+
+{{define "matter.new"}}{{if eq .Body.Matter.Status "open"}}<details class="new"><summary>New message</summary>{{template "new-thread-form" .}}</details>{{else}}<p>Messages start only on open matters.</p>{{end}}{{end}}
+
+{{define "staff-screen"}}{{template "staff-top" .}}
+{{with .Screen}}<div class="layout-screen" data-layout-page="{{.Page}}">
+{{.Top}}
+{{.Bar}}
+<div class="matter-grid{{if not .Side}} one{{end}}">
+<div class="matter-main">
+{{range .Main}}{{template "screen-panel" .}}{{else}}{{if not .Side}}<p>Every panel on this page is hidden.{{if $.Screen.Arranged}} Click Customize to show one.{{end}}</p>{{end}}{{end}}
+</div>
+{{if .Side}}<aside class="matter-side" aria-label="Side panels">
+{{range .Side}}{{template "screen-panel" .}}{{end}}
+</aside>{{end}}
+</div>
+{{.Hidden}}
+</div>{{end}}
 {{template "bottom"}}{{end}}
+
+{{define "screen-panel"}}<section class="card panel" id="panel-{{.ID}}" data-panel="{{.ID}}">
+<div class="panel-head"><h2>{{.Title}}</h2>{{.Buttons}}</div>
+{{.Body}}
+</section>
+{{end}}
 
 {{define "staff-new"}}{{template "staff-top" .}}
 <h1>New message</h1>
@@ -109,6 +133,8 @@ type staffData struct {
 	V             *viewer
 	Error, Notice string
 	Body          any
+	// Screen is the arranged panels of a layout page (layouts.go); nil on other pages.
+	Screen *screen
 }
 
 func (s *Server) staffRender(w http.ResponseWriter, status int, name string, d staffData) {
@@ -149,7 +175,7 @@ func (s *Server) inboxPage(w http.ResponseWriter, r *http.Request, v *viewer) {
 			}
 		}
 	}
-	s.staffRender(w, http.StatusOK, "inbox", staffData{Title: "Messages", V: v, Body: map[string]any{
+	s.arranged(w, r, http.StatusOK, "inbox", "/staff/inbox", r.URL.Query(), staffData{Title: "Messages", V: v, Body: map[string]any{
 		"List": listData{V: v, Threads: ts}, "Matters": matters, "Filter": f}})
 }
 
@@ -189,7 +215,7 @@ func (s *Server) matterMessagesView(w http.ResponseWriter, r *http.Request, v *v
 		return
 	}
 	body["List"] = listData{V: v, Threads: ts}
-	s.staffRender(w, status, "matter-messages", staffData{Title: "Messages", V: v, Notice: note, Error: errText, Body: body})
+	s.arranged(w, r, status, "matter", "/staff/matter-messages", nil, staffData{Title: "Messages", V: v, Notice: note, Error: errText, Body: body})
 }
 
 type clientOption struct {
@@ -333,7 +359,10 @@ func (s *Server) staffThreadPage(w http.ResponseWriter, r *http.Request, v *view
 
 func (s *Server) staffThreadView(w http.ResponseWriter, r *http.Request, v *viewer, id string, status int, note, errText string) {
 	ctx := r.Context()
-	t, ms, err := s.openThread(ctx, v, id)
+	// The layout comes first: a staff member who hid the Messages panel doesn't see the
+	// client's messages, so they stay unread for the firm.
+	lv := s.layoutView(r, "thread", "/staff/thread/"+url.PathEscape(id), nil, v)
+	t, ms, err := s.readThread(ctx, v, id, lv.Visible("messages"))
 	if err != nil {
 		s.fail(w, r, false, err)
 		return
@@ -354,7 +383,7 @@ func (s *Server) staffThreadView(w http.ResponseWriter, r *http.Request, v *view
 			attachable = append(attachable, f)
 		}
 	}
-	s.staffRender(w, status, "staff-thread", staffData{Title: "Messages", V: v, Notice: note, Error: errText,
+	s.arrangedAs(w, r, status, lv, staffData{Title: "Messages", V: v, Notice: note, Error: errText,
 		Body: map[string]any{"Thread": t, "Messages": ms, "Files": attachable, "Max": set.MessageMaxChars}})
 }
 

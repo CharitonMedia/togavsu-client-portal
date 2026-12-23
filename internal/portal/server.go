@@ -50,6 +50,9 @@ type Config struct {
 	HTTP  *http.Client
 	Now   func() time.Time
 	Log   func(format string, args ...any)
+	// LayoutWait bounds the read of a viewer's screen arrangement; zero is
+	// LayoutWaitDefault.
+	LayoutWait time.Duration
 }
 
 // Server is the module's HTTP server.
@@ -105,6 +108,7 @@ func (s *Server) Handler() http.Handler {
 
 	// Staff pages.
 	m.HandleFunc("GET /staff/inbox", s.staffPage(s.inboxPage))
+	m.HandleFunc("POST /layout/", s.layoutForms())
 	m.HandleFunc("GET /staff/matter-messages", s.staffPage(s.matterMessagesPage))
 	m.HandleFunc("GET /staff/thread/{thread_id}", s.staffPage(s.staffThreadPage))
 	m.HandleFunc("POST /staff/threads", s.staffPage(s.staffNewThreadPost))
@@ -144,6 +148,17 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/invoices/{invoice_id}", s.clientAPI(s.apiGetInvoice))
 	m.HandleFunc("GET /api/account", s.clientAPI(s.apiAccount))
 	m.HandleFunc("POST /api/account", s.clientAPI(s.apiUpdateAccount))
+	// Staff screen layouts (layoutapi.go), passed to the core's module layout API.
+	m.HandleFunc("GET /api/layouts/{page}", s.layoutRoute(http.MethodGet, ""))
+	m.HandleFunc("POST /api/layouts/{page}/panels/{panel}/{op}", s.layoutRoute(http.MethodPost, "/panels/{panel}/{op}"))
+	m.HandleFunc("POST /api/layouts/{page}/setups", s.layoutRoute(http.MethodPost, "/setups"))
+	m.HandleFunc("POST /api/layouts/{page}/setups/{setup_id}/apply", s.layoutRoute(http.MethodPost, "/setups/{setup_id}/apply"))
+	m.HandleFunc("POST /api/layouts/{page}/setups/{setup_id}/default", s.layoutRoute(http.MethodPost, "/setups/{setup_id}/default"))
+	m.HandleFunc("POST /api/layouts/{page}/setups/{setup_id}/rename", s.layoutRoute(http.MethodPost, "/setups/{setup_id}/rename"))
+	m.HandleFunc("POST /api/layouts/{page}/setups/{setup_id}/overwrite", s.layoutRoute(http.MethodPost, "/setups/{setup_id}/overwrite"))
+	m.HandleFunc("DELETE /api/layouts/{page}/setups/{setup_id}", s.layoutRoute(http.MethodDelete, "/setups/{setup_id}"))
+	m.HandleFunc("POST /api/layouts/{page}/reset", s.layoutRoute(http.MethodPost, "/reset"))
+	m.HandleFunc("POST /api/layouts/{page}/role-layout", s.layoutRoute(http.MethodPost, "/role-layout"))
 
 	m.HandleFunc("OPTIONS /", s.preflight)
 	return cors(m)
@@ -161,8 +176,8 @@ func cors(next http.Handler) http.Handler {
 }
 
 func (s *Server) preflight(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Range, X-Togavsu-Context-Token, HX-Request, HX-Current-URL, HX-Target, HX-Trigger, HX-Trigger-Name, HX-Boosted")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Range, X-Togavsu-Context-Token, Idempotency-Key, HX-Request, HX-Current-URL, HX-Target, HX-Trigger, HX-Trigger-Name, HX-Boosted")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -291,6 +306,10 @@ func (s *Server) guard(h handler, allowed func(*viewer) bool, api bool) http.Han
 		if errors.Is(err, errNoToken) {
 			if api {
 				writeJSONError(w, &apiError{Status: http.StatusUnauthorized, Code: "unauthenticated", Message: "The context token is invalid or expired."})
+				return
+			}
+			if isLayoutForm(r) {
+				s.renderExpiredForm(w, r)
 				return
 			}
 			s.renderExpired(w, r)
