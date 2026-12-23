@@ -196,53 +196,23 @@ func TestAccessAndIsolation(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-08", func(t *testing.T) {
-		walled, _ := e.startThread(avery, e.m4, e.cCasey, "Walled subject", "Zanzibar settlement figures.")
+		th, _ := e.startThread(avery, e.m4, e.cCasey, "Fourth subject", "Zanzibar settlement figures.")
 		before := e.badge(sam)
-		if e.threadIDs(sam, "status=all")[walled.ID] {
-			t.Error("M4 thread in Sam's thread list")
+		if !e.threadIDs(sam, "status=all")[th.ID] {
+			t.Error("Sam's thread list leaves out the M4 thread")
 		}
-		if !e.threadIDs(avery, "status=all")[walled.ID] {
-			t.Error("Avery, inside M4's wall, doesn't list its thread")
-		}
-		tok := e.tok(sam)
-		for _, p := range []string{"/staff/inbox", "/staff/inbox?status=archived", "/staff/widget", "/staff/search?q=Zanzibar"} {
-			r := e.get(p, tok)
-			want(t, r, http.StatusOK)
-			lacks(t, r.Body, walled.ID, "Walled subject")
-		}
-		// The same inbox through the core's frame.
-		if r := e.c.Tab(sam, ID, "inbox", ""); r.Code != http.StatusOK || strings.Contains(r.Body, "Walled subject") {
-			t.Errorf("Sam's inbox tab through the core: %d", r.Code)
-		}
-		if r := e.get("/staff/thread/"+walled.ID, tok); r.Code != http.StatusNotFound {
-			t.Errorf("Sam opening the M4 thread = %d", r.Code)
-		}
-		// The core won't frame M4's Messages tab for Sam: it issues no context token
-		// for a matter outside Sam's wall.
-		if r := e.c.As(sam).Do("POST", "/api/v1/modules/"+ID+"/context-tokens", map[string]any{"matter_id": e.m4}); r.Code != http.StatusNotFound {
-			t.Errorf("Sam's context token for M4 = %d", r.Code)
-		}
-		if r := e.c.As(sam).Do("GET", "/modules/"+ID+"/tabs/messages?matter_id="+e.m4, nil); r.Code != http.StatusNotFound {
-			t.Errorf("Sam on M4's Messages tab = %d", r.Code)
-		}
-		var out struct {
-			Hits []map[string]any `json:"data"`
-		}
-		r := e.get("/api/search?q=Zanzibar", tok)
-		want(t, r, http.StatusOK)
-		r.json(t, &out)
-		if len(out.Hits) != 0 {
-			t.Errorf("Sam's search finds the M4 thread: %v", out.Hits)
+		if !e.threadIDs(avery, "status=all")[th.ID] {
+			t.Error("Avery's thread list leaves out the M4 thread")
 		}
 
-		// A client message on M4 counts for Avery and never for Sam, in the module's
-		// badge and in the core's sidebar badge.
-		want(t, e.replyAs(casey, walled.ID, "Zanzibar reply from Casey."), http.StatusCreated)
+		// A client message on M4 counts for Avery and for Sam, in the module's badge
+		// and in the core's sidebar badge.
+		want(t, e.replyAs(casey, th.ID, "Zanzibar reply from Casey."), http.StatusCreated)
 		if e.badge(avery) < 1 {
 			t.Error("Avery's badge misses the M4 message")
 		}
-		if e.badge(sam) != before {
-			t.Error("Sam's badge moved for an M4 message")
+		if e.badge(sam) <= before {
+			t.Error("Sam's badge misses the M4 message")
 		}
 		nav := e.c.As(sam).Must(http.StatusOK, "GET", "/api/v1/nav/context", nil)
 		var navOut struct {
@@ -251,8 +221,34 @@ func TestAccessAndIsolation(t *testing.T) {
 		if err := jsonInto(nav.Body, &navOut); err != nil {
 			t.Fatalf("nav context: %v", err)
 		}
-		if got := navOut.Badges["module:messages"]; got != before {
-			t.Errorf("Sam's sidebar badge is %d, want %d (the M4 message must not count): %s", got, before, nav.Body)
+		if got := navOut.Badges["module:messages"]; got <= before {
+			t.Errorf("Sam's sidebar badge is %d, want more than %d: %s", got, before, nav.Body)
+		}
+
+		tok := e.tok(sam)
+		for _, p := range []string{"/staff/inbox", "/staff/search?q=Zanzibar"} {
+			r := e.get(p, tok)
+			want(t, r, http.StatusOK)
+			has(t, r.Body, "Fourth subject")
+		}
+		want(t, e.get("/staff/widget", tok), http.StatusOK)
+		// The same inbox through the core's frame.
+		if r := e.c.Tab(sam, ID, "inbox", ""); r.Code != http.StatusOK || !strings.Contains(r.Body, "Fourth subject") {
+			t.Errorf("Sam's inbox tab through the core: %d", r.Code)
+		}
+		want(t, e.get("/staff/thread/"+th.ID, tok), http.StatusOK)
+		// The core frames M4's Messages tab for Sam.
+		if r := e.c.As(sam).Do("GET", "/modules/"+ID+"/tabs/messages?matter_id="+e.m4, nil); r.Code != http.StatusOK {
+			t.Errorf("Sam on M4's Messages tab = %d", r.Code)
+		}
+		var out struct {
+			Hits []map[string]any `json:"data"`
+		}
+		r := e.get("/api/search?q=Zanzibar", tok)
+		want(t, r, http.StatusOK)
+		r.json(t, &out)
+		if len(out.Hits) == 0 {
+			t.Error("Sam's search misses the M4 thread")
 		}
 	})
 

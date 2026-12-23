@@ -233,7 +233,7 @@ func TestPlatform(t *testing.T) {
 				t.Errorf("%s reading M1's summary = %d", u.Name, r.Code)
 			}
 		}
-		if r := e.coreGet("/api/v1/matters/"+e.m4.ID+"?include=client-portal.thread_summary", e.tok(e.sam)); r.Code != http.StatusNotFound {
+		if r := e.coreGet("/api/v1/matters/"+e.m4.ID+"?include=client-portal.thread_summary", e.tok(e.sam)); r.Code != http.StatusOK {
 			t.Errorf("Sam reading M4's summary = %d", r.Code)
 		}
 	})

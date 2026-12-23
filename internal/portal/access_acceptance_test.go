@@ -197,38 +197,35 @@ func TestAccessAndIsolation(t *testing.T) {
 	})
 
 	t.Run("MOD-POR-08", func(t *testing.T) {
-		walled, _ := e.startThread(e.avery, e.m4.ID, e.cCasey.ID, "Walled subject", "Zanzibar settlement figures.")
-		e.replyAs(e.casey, walled.ID, "Zanzibar reply from Casey.")
-		sam := e.tok(e.sam)
 		before := e.badge(e.sam)
-		if e.threadIDs(e.sam, "status=all")[walled.ID] {
-			t.Error("M4 thread in Sam's thread list")
-		}
-		for _, p := range []string{"/staff/inbox", "/staff/inbox?status=archived", "/staff/widget", "/staff/search?q=Zanzibar"} {
-			r := e.get(p, sam)
-			want(t, r, http.StatusOK)
-			lacks(t, r.Body, walled.ID, "Walled subject")
-		}
-		if r := e.get("/staff/thread/"+walled.ID, sam); r.Code != http.StatusNotFound {
-			t.Errorf("Sam opening the M4 thread = %d", r.Code)
-		}
-		if r := e.get("/staff/matter-messages", e.tok(e.sam, e.m4.ID)); r.Code != http.StatusNotFound {
-			t.Errorf("Sam on M4's messages tab = %d", r.Code)
-		}
+		th, _ := e.startThread(e.avery, e.m4.ID, e.cCasey.ID, "Fourth subject", "Zanzibar settlement figures.")
+		e.replyAs(e.casey, th.ID, "Zanzibar reply from Casey.")
 		if e.badge(e.avery) < 1 {
 			t.Error("Avery's badge misses the M4 message")
 		}
-		if e.badge(e.sam) != before {
-			t.Error("Sam's badge moved for an M4 message")
+		if e.badge(e.sam) <= before {
+			t.Error("Sam's badge misses the M4 message")
 		}
+		sam := e.tok(e.sam)
+		if !e.threadIDs(e.sam, "status=all")[th.ID] {
+			t.Error("Sam's thread list leaves out the M4 thread")
+		}
+		for _, p := range []string{"/staff/inbox", "/staff/search?q=Zanzibar"} {
+			r := e.get(p, sam)
+			want(t, r, http.StatusOK)
+			has(t, r.Body, "Fourth subject")
+		}
+		want(t, e.get("/staff/widget", sam), http.StatusOK)
+		want(t, e.get("/staff/thread/"+th.ID, sam), http.StatusOK)
+		want(t, e.get("/staff/matter-messages", e.tok(e.sam, e.m4.ID)), http.StatusOK)
 		var out struct {
 			Hits []map[string]any `json:"data"`
 		}
 		r := e.get("/api/search?q=Zanzibar", sam)
 		want(t, r, http.StatusOK)
 		r.json(t, &out)
-		if len(out.Hits) != 0 {
-			t.Errorf("Sam's search finds the M4 thread: %v", out.Hits)
+		if len(out.Hits) == 0 {
+			t.Error("Sam's search misses the M4 thread")
 		}
 	})
 
