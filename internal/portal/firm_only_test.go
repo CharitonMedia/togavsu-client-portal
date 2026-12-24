@@ -8,10 +8,11 @@ import (
 	"github.com/CharitonMedia/togavsu-client-portal/internal/fakecore"
 )
 
-// An attorney-only file is firm only: every admin, attorney and staff user reads it,
-// and no client or accountant does. The portal still never sends one to a client
-// (MOD-POR-03 and MOD-POR-23).
-func TestFirmOnlyFiles(t *testing.T) {
+// An attorney-only file is read by every admin, attorney and staff user and by no
+// accountant. The flag is no second veto on sharing: a client reads the file by Share
+// with Client alone, so an unshared one stays hidden and a staff attachment shares it
+// (MOD-CPT-04 and MOD-CPT-05).
+func TestAttorneyOnlyFiles(t *testing.T) {
 	e := newEnv(t)
 	for _, u := range []*fakecore.User{e.ann, e.avery, e.sam} {
 		tok := e.tok(u)
@@ -30,9 +31,13 @@ func TestFirmOnlyFiles(t *testing.T) {
 		}
 	}
 
-	// Sam reads the file but can't send it to Casey.
-	sam := e.tok(e.sam)
-	r := e.postJSON("/api/threads", sam, map[string]any{"matter_id": e.m1.ID, "contact_id": e.cCasey.ID, "body": "Notes.", "file_ids": []string{e.f1Atty.ID}})
-	want(t, r, http.StatusBadRequest)
-	has(t, r.Body, "A document you attached can't be sent.")
+	// Sam sends the file to Casey: attaching is the share.
+	r := e.postJSON("/api/threads", e.tok(e.sam), map[string]any{"matter_id": e.m1.ID, "contact_id": e.cCasey.ID, "body": "Notes.", "file_ids": []string{e.f1Atty.ID}})
+	want(t, r, http.StatusCreated)
+	if !e.f1Atty.Shared || !e.f1Atty.AttorneyOnly {
+		t.Errorf("after the attachment: shared=%v attorney_only=%v, want both true", e.f1Atty.Shared, e.f1Atty.AttorneyOnly)
+	}
+	want(t, e.coreGet("/api/v1/files/"+e.f1Atty.ID, e.tok(e.casey)), http.StatusOK)
+	// The accountant still can't read it.
+	want(t, e.coreGet("/api/v1/files/"+e.f1Atty.ID, e.tok(e.cal)), http.StatusNotFound)
 }

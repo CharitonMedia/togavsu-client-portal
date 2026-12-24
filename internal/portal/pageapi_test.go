@@ -287,8 +287,8 @@ func TestStaffPageAPIs(t *testing.T) {
 		for _, f := range one.Files {
 			files[f.ID] = true
 		}
-		if !files[e.f1Plain.ID] || !files[e.f1Shared.ID] || files[e.f1Atty.ID] {
-			t.Errorf("attachable files = %v, want firm documents but not attorney-only ones", files)
+		if !files[e.f1Plain.ID] || !files[e.f1Shared.ID] || !files[e.f1Atty.ID] {
+			t.Errorf("attachable files = %v, want every firm document on the matter, attorney-only ones too", files)
 		}
 		// Sam isn't assigned to M4 and still opens it, like Avery.
 		want(t, e.get("/api/thread-options?matter_id="+e.m4.ID, sam), http.StatusOK)

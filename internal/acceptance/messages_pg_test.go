@@ -75,7 +75,7 @@ func TestMessages(t *testing.T) {
 			t.Fatalf("%d sent-to-client rows after attaching again, want 2", n)
 		}
 		n, rows := e.messageCount(), e.events(e.m1, "client_portal.file_sent_to_client")
-		for _, f := range []string{e.f2, e.f1Atty} {
+		for _, f := range []string{e.f2} {
 			r := e.replyAs(sam, th.ID, "Wrong file.", f)
 			want(t, r, http.StatusBadRequest)
 			has(t, r.Body, "A document you attached can't be sent.")

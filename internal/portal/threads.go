@@ -464,8 +464,9 @@ func (s *Server) reply(ctx context.Context, v *viewer, threadID, body string, fi
 }
 
 // checkAttachments reads each file as the viewer and refuses the whole send on one bad
-// id: a file the viewer can't read, on another matter, attorney-only or trashed. A
-// client may attach only a file the core already shows them on that matter.
+// id: a file the viewer can't read, on another matter or trashed. A client may attach
+// only a file the core already shows them on that matter. attorney_only doesn't refuse
+// a staff attachment: attaching is the explicit share, and the core's switch decides.
 func (s *Server) checkAttachments(ctx context.Context, v *viewer, matter string, ids []string) ([]File, error) {
 	var out []File
 	seen := map[string]bool{}
@@ -481,7 +482,7 @@ func (s *Server) checkAttachments(ctx context.Context, v *viewer, matter string,
 		if err != nil {
 			return nil, err
 		}
-		if !f.OnMatter(matter) || f.AttorneyOnly || f.TrashedAt != nil || (v.isClient() && !f.SharedWithClient) {
+		if !f.OnMatter(matter) || f.TrashedAt != nil || (v.isClient() && !f.SharedWithClient) {
 			return nil, badRequest("A document you attached can't be sent.")
 		}
 		out = append(out, f)

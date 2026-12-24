@@ -87,7 +87,7 @@ func newEnv(t *testing.T) *env {
 	e.f1Shared = fc.AddFile(e.m1.ID, "Engagement letter.pdf", true, false, []byte("%PDF-1.7 engagement"))
 	e.f1Second = fc.AddFile(e.m1.ID, "Inventory.pdf", true, false, []byte("%PDF-1.7 inventory"))
 	e.f1Plain = fc.AddFile(e.m1.ID, "Draft will.docx", false, false, []byte("PK draft"))
-	e.f1Atty = fc.AddFile(e.m1.ID, "Attorney notes.pdf", true, true, []byte("%PDF-1.7 notes"))
+	e.f1Atty = fc.AddFile(e.m1.ID, "Attorney notes.pdf", false, true, []byte("%PDF-1.7 notes"))
 	e.f2 = fc.AddFile(e.m2.ID, "Drew deed.pdf", true, false, []byte("%PDF-1.7 deed"))
 	e.f3 = fc.AddFile(e.m3.ID, "Trust agreement.pdf", true, false, []byte("%PDF-1.7 trust"))
 	e.f4 = fc.AddFile(e.m4.ID, "Fourth memo.pdf", true, false, []byte("%PDF-1.7 fourth"))

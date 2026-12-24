@@ -2,9 +2,9 @@
 // tests only. It serves the current contract operations the module calls plus the
 // module API update items it depends on (CORE-01, 03, 04, 08 to 16, 18, 19, 21),
 // exactly as docs/modules/CORE-CHANGES.md in the core repository defines them, with
-// the core's access rules: roles, attorney-only files (firm only: every admin,
-// attorney and staff user reads them, and no client or accountant does), the client's
-// own matters and the client access window. It never reaches the network beyond its
+// the core's access rules: roles, attorney-only files (every admin, attorney and staff
+// user reads them, no accountant does, and a client reads one by shared_with_client
+// alone), the client's own matters and the client access window. It never reaches the network beyond its
 // own test listener and holds only synthetic data.
 //
 // Where the module needs a core table for its foreign keys, the fake mirrors each
@@ -460,7 +460,7 @@ func (c *Core) canSeeFile(u *User, f *File) bool {
 		return false
 	}
 	if u.clientOnly() {
-		return f.Shared && !f.AttorneyOnly
+		return f.Shared
 	}
 	if f.AttorneyOnly {
 		return u.has("admin", "attorney", "staff")

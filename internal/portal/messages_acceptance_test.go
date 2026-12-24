@@ -63,14 +63,14 @@ func TestMessages(t *testing.T) {
 			t.Errorf("Casey's view of the attachment: %+v", ms)
 		}
 		n, rows := e.messageCount(), e.fc.Count("client_portal.file_sent_to_client")
-		for _, f := range []*fakecore.File{e.f2, e.f1Atty} {
+		for _, f := range []*fakecore.File{e.f2} {
 			r := e.replyAs(e.sam, th.ID, "Wrong file.", f.ID)
 			want(t, r, http.StatusBadRequest)
 			has(t, r.Body, "A document you attached can't be sent.")
 			r = e.postJSON("/api/threads", e.tok(e.sam), map[string]any{"matter_id": e.m1.ID, "contact_id": e.cCasey.ID, "body": "Wrong file.", "file_ids": []string{f.ID}})
 			want(t, r, http.StatusBadRequest)
 		}
-		if e.messageCount() != n || e.fc.Count("client_portal.file_sent_to_client") != rows || e.f2.Shared != true || e.f1Atty.Shared != true {
+		if e.messageCount() != n || e.fc.Count("client_portal.file_sent_to_client") != rows || e.f2.Shared != true {
 			t.Error("a refused attachment wrote something")
 		}
 	})

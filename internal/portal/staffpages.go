@@ -263,7 +263,7 @@ func (s *Server) newThreadBody(ctx context.Context, v *viewer, matter string) (m
 	}
 	var attachable []File
 	for _, f := range fs {
-		if !f.AttorneyOnly && f.TrashedAt == nil && f.OnMatter(m.ID) {
+		if f.TrashedAt == nil && f.OnMatter(m.ID) {
 			attachable = append(attachable, f)
 		}
 	}
@@ -379,7 +379,7 @@ func (s *Server) staffThreadView(w http.ResponseWriter, r *http.Request, v *view
 	}
 	var attachable []File
 	for _, f := range fs {
-		if !f.AttorneyOnly && f.TrashedAt == nil && f.OnMatter(t.MatterID) {
+		if f.TrashedAt == nil && f.OnMatter(t.MatterID) {
 			attachable = append(attachable, f)
 		}
 	}

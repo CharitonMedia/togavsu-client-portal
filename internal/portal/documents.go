@@ -106,7 +106,8 @@ type Document struct {
 }
 
 // documents lists the files the core shows the client on the matter, keeping only
-// shared, live, non-attorney-only ones, newest first, each marked new until viewed.
+// shared, live ones, newest first, each marked new until viewed. The core's Share with
+// Client switch is the one control: attorney_only never hides a shared file here.
 func (s *Server) documents(ctx context.Context, v *viewer, matter string) ([]Document, error) {
 	fs, err := s.files(ctx, v, matter)
 	if err != nil {
@@ -118,7 +119,7 @@ func (s *Server) documents(ctx context.Context, v *viewer, matter string) ([]Doc
 	}
 	var out []Document
 	for _, f := range fs {
-		if !f.SharedWithClient || f.AttorneyOnly || f.TrashedAt != nil || !f.OnMatter(matter) {
+		if !f.SharedWithClient || f.TrashedAt != nil || !f.OnMatter(matter) {
 			continue
 		}
 		out = append(out, Document{File: f, New: !viewed[f.ID]})
@@ -168,7 +169,7 @@ func (s *Server) openDocument(ctx context.Context, v *viewer, id string) (File, 
 	if err != nil {
 		return File{}, err
 	}
-	if f.MatterID == nil || !f.SharedWithClient || f.AttorneyOnly || f.TrashedAt != nil || f.CurrentVersionID == nil {
+	if f.MatterID == nil || !f.SharedWithClient || f.TrashedAt != nil || f.CurrentVersionID == nil {
 		return File{}, errNotFound
 	}
 	if ok, err := s.canRead(ctx, v, *f.MatterID); err != nil || !ok {
