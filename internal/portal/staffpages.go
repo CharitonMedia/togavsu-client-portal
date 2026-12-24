@@ -66,7 +66,7 @@ const staffTemplates = `
   {{if .Body.Clients}}<label>Client <select name="contact_id" required>{{range .Body.Clients}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
   <label>Subject<input name="subject" maxlength="200"></label>
   <label>Message<textarea name="body" required maxlength="{{.Body.Max}}"></textarea></label>
-  {{if .Body.Files}}<fieldset><legend>Attach documents (attaching shares the document with the client)</legend>{{range .Body.Files}}<label><input type="checkbox" name="file_ids" value="{{.ID}}"> {{.Name}}</label>{{end}}</fieldset>{{end}}
+  {{if .Body.Files}}<fieldset><legend>Attach documents (attaching shares the document with the client)</legend>{{range .Body.Files}}<label><input type="checkbox" name="file_ids" value="{{.ID}}"> {{.Name}}{{if not .SharedWithClient}} (not shared yet){{end}}</label>{{end}}</fieldset>{{end}}
   <button>Send</button>{{else if .Body.Matter}}<p>This matter has no client party to write to.</p>{{end}}
 </form>{{end}}
 
@@ -263,7 +263,7 @@ func (s *Server) newThreadBody(ctx context.Context, v *viewer, matter string) (m
 	}
 	var attachable []File
 	for _, f := range fs {
-		if !f.AttorneyOnly && f.TrashedAt == nil && f.OnMatter(m.ID) {
+		if f.TrashedAt == nil && f.OnMatter(m.ID) {
 			attachable = append(attachable, f)
 		}
 	}
@@ -379,7 +379,7 @@ func (s *Server) staffThreadView(w http.ResponseWriter, r *http.Request, v *view
 	}
 	var attachable []File
 	for _, f := range fs {
-		if !f.AttorneyOnly && f.TrashedAt == nil && f.OnMatter(t.MatterID) {
+		if f.TrashedAt == nil && f.OnMatter(t.MatterID) {
 			attachable = append(attachable, f)
 		}
 	}

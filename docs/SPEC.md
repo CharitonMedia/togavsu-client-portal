@@ -27,7 +27,7 @@ Decisions this spec fixes:
 | Client sees matters where they're a `client` party, newest opened first; a closed matter stays 14 days, then "access ended" with the firm's phone and email | `src/lib/portal/matter.ts`, `src/app/portal/access-ended/page.tsx` | The core enforces the window (C3, `client_access.days_after_close`, default 14); the module renders the list and the access-ended page |
 | Active matter is remembered; write paths never guess between several matters and show a picker first | `src/lib/portal/matter.ts` `resolveActiveMatter`, `src/components/portal/MatterSelectGate.tsx`, `qc-stage-3-portal-routing.md` | Kept. The choice lives in `portal_preferences` because a sandboxed frame has no cookies. Uploads, new messages and Pay links need one resolved matter |
 | Dashboard cards: new documents dot, unread messages, invoices, trust balance, replenishment banner, next appointment, fee agreement status | `src/app/portal/dashboard/page.tsx`, `src/lib/portal/dashboard-data.ts`, `src/components/portal/ReplenishmentBanner.tsx` | Kept. Trust and appointments use core client reads (C4, C11). Fee agreement status becomes the signature list from lawpay-docuseal |
-| Documents: shared, live documents only; "new" until the client views one; a download doesn't clear "new" | `src/lib/portal/documents-data.ts`, `src/lib/portal/document-access.ts`, `src/lib/portal/record-document-view.ts` | The core returns only shared, non-attorney-only files to a client. Inline views go to `file_views`; the core logs downloads |
+| Documents: shared, live documents only; "new" until the client views one; a download doesn't clear "new" | `src/lib/portal/documents-data.ts`, `src/lib/portal/document-access.ts`, `src/lib/portal/record-document-view.ts` | The core returns only shared files to a client: its per-document Share with Client switch is the one control, and `attorney_only` doesn't hide a shared file. Inline views go to `file_views`; the core logs downloads |
 | Download all as a zip of the visible set | `src/app/api/portal/matters/[matterId]/documents/download-zip/route.ts` | The module relays `POST /api/v1/file-archives` as the client and streams the zip through without keeping it |
 | Client upload: streamed; 250 MB per file; 2 GB and 100 files per matter per 24 hours; 90 per 5 minutes per client; content-sniffed type policy with the xlsx ZIP exception; empty file refused; 404 on a foreign matter; failures stay on screen | `PRD-portal-client-upload.md`, `src/app/api/portal/matters/[matterId]/documents/stream/route.ts`, `src/lib/portal/client-upload-type.ts`, `src/components/portal/UploadButton.tsx` | Kept rule for rule. Bytes go to the core's chunked upload API and become a core file record with source `client_upload` (C10). Limits are module settings |
 | HEIC and Office uploads get a viewable copy | `src/lib/portal/convert-heic.ts`, `src/lib/portal/convert-to-pdf.ts` | Not in the module: the core makes previews and Doc Tender processes every arriving file (PRD 8.19, 8.21) |
@@ -418,7 +418,7 @@ All calls carry the module token. V marks calls that also carry the viewer's con
 | GET `/api/v1/contacts/{contact_id}` | contacts:read | V | Client names for staff |
 | GET `/api/v1/user-directory?ids=` | users:directory | V | Staff author names, only for threads the viewer already passed (C12) |
 | GET `/api/v1/files?matter_id=`, GET `/api/v1/files/{file_id}` | files:read | V | Shared documents, attachment picker and checks |
-| PATCH `/api/v1/files/{file_id}` `{shared_with_client: true}` | files:write | V | A staff attachment shares the file |
+| PATCH `/api/v1/files/{file_id}` `{shared_with_client: true}` | files:write | V | A staff attachment shares the file: it turns on the core's own Share with Client switch, the only sharing control |
 | POST `/api/v1/file-uploads`, PUT `/api/v1/file-uploads/{upload_id}`, POST `/api/v1/file-uploads/{upload_id}/complete`, POST `/api/v1/files` | files:write | V | Client and staff uploads in 8 MB chunks |
 | POST `/api/v1/file-archives` `{file_ids}` | files:read | V | Download all: the ids of every file the client can see on the matter, from the same list the documents page shows |
 | GET `/api/v1/files/{file_id}/versions/{version_id}/download?disposition=inline` or `attachment` | files:read | client session | Linked from the frame; the browser opens it with the client's own core session |
@@ -493,7 +493,7 @@ Synthetic fixtures: Ann Admin (admin), Avery Attorney (attorney, responsible on 
 
 - MOD-POR-01: Casey's portal lists M1, M3 and M4 and never M2. Every module page and endpoint called with Casey's token that names M2, or M2's files, invoices, threads or messages, answers 404, and so does a guessed id.
 - MOD-POR-02: On M3, Casey can't read, post to or attach to a thread whose `contact_id` is Jordan, and Jordan can't read Casey's.
-- MOD-POR-03: An M1 file that isn't shared, or is attorney-only, never appears in Casey's documents, attachment picker or zip, and Casey can't attach it.
+- MOD-POR-03: An M1 file that isn't shared never appears in Casey's documents, attachment picker or zip, and Casey can't attach it.
 - MOD-POR-04: Draft and void invoices never appear to Casey; a sent one does and turns viewed when Casey opens it.
 - MOD-POR-05: Fifteen days after M1 closes (window 14), M1 leaves Casey's portal and Casey's core API calls on it answer 404. When Casey has no readable matter left, `/client/home` shows the access-ended page with the firm's name, phone and email. Reopening M1 restores it.
 - MOD-POR-06: Staff, attorney, admin and accountant users get 404 at `/portal/client-portal/home`; a client user gets 404 on every `/staff/*` page and staff endpoint.
@@ -525,7 +525,7 @@ Synthetic fixtures: Ann Admin (admin), Avery Attorney (attorney, responsible on 
 **Messages**
 
 - MOD-POR-22: Sam starts a thread on M1 with Casey. Starting one on a closed or prospect matter, or with Drew as the contact on M1, answers 400.
-- MOD-POR-23: Sam attaches an unshared M1 file: it becomes shared and one "sent to client" timeline row is written; attaching it again later writes another. Attaching an M2 file or an attorney-only file answers 400 and writes nothing.
+- MOD-POR-23: Sam attaches an unshared M1 file: it becomes shared and one "sent to client" timeline row is written; attaching it again later writes another. Attaching an M2 file answers 400 and writes nothing.
 - MOD-POR-24: A staff message emails Casey a portal link with no message body. With `email_client_on_staff_message` false, no mail goes and the notification row reads `skipped`.
 - MOD-POR-25: Casey's message reaches Avery and Sam as a `client-portal.client_message` notification, email on by default, with no body.
 - MOD-POR-26: Casey opening the thread stamps Sam's messages read and writes one client-visible "viewed" timeline row. Sam opening it stamps Casey's messages read and lowers the badge.
@@ -544,6 +544,16 @@ Synthetic fixtures: Ann Admin (admin), Avery Attorney (attorney, responsible on 
 - MOD-POR-33: The signed package installs, its migrations run in `mod_client_portal`, its database login can't read `core` tables, and an applied migration whose checksum changed stops the update.
 - MOD-POR-34: Hard-deleting a contact, matter, user or file that a module row points to is refused and names `client-portal`.
 - MOD-POR-35: `GET /api/v1/matters/{M1}?include=client-portal.thread_summary` returns the counts to Sam and is refused to a viewer who can't read M1.
+
+**Single document-share control**
+
+The core's per-document Share with Client switch (`shared_with_client`) is the only sharing control. The portal keeps no sharing state of its own, adds no second staff-facing control and no matter-wide wall, and never reads `attorney_only`.
+
+- MOD-CPT-04: Sam picks an M1 document to send as an attachment, attorney-only ones included. Sending sets `shared_with_client=true` on that file through `PATCH /api/v1/files/{id}`, the same switch the core's file pages show, and leaves `attorney_only` as it was.
+- MOD-CPT-05: Casey's documents, zip, view and attachments hold exactly the M1 files whose switch is ON. A shared attorney-only file is among them.
+- MOD-CPT-06: Turning the switch OFF in the core takes the file out of Casey's documents and zip, and the view and the direct download URL answer 404. The conversation and its messages stay readable to Casey without the attachment; the firm still sees what was attached, and the `message_attachments` row is kept. Turning it ON again restores the file.
+- MOD-CPT-07: A file shared with another matter's client, an unshared file and a revoked file each answer 404 on view and direct download, and 400 as an attachment. A staff attachment of another matter's file answers 400 and writes nothing.
+- MOD-CPT-08: `internal/acceptance/share_pg_test.go` runs the send, read, revoke, wrong-client and direct URL cases on the real composed core's file API with synthetic fixtures; `internal/portal/share_test.go` runs them on the fake core.
 
 ## 9. Tests
 

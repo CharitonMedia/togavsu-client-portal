@@ -60,7 +60,7 @@ type env struct {
 	m1, m2, m3, m4         string // matters
 	cCasey, cDrew, cJordan string // client contacts
 	f1Shared, f1Plain      string // M1 files: shared, and not shared
-	f1Atty, f2, f3, f4     string // M1 attorney-only, M2, M3 and M4 shared files
+	f1Atty, f2, f3, f4     string // M1 attorney-only and not shared; M2, M3 and M4 shared files
 }
 
 // newEnv starts the core, installs and approves the package and makes the fixtures.
@@ -95,7 +95,7 @@ func newEnv(t *testing.T) *env {
 
 	e.f1Shared = e.file(e.m1, "Engagement letter.pdf", true, false)
 	e.f1Plain = e.file(e.m1, "Draft will.pdf", false, false)
-	e.f1Atty = e.file(e.m1, "Attorney notes.pdf", true, true)
+	e.f1Atty = e.file(e.m1, "Attorney notes.pdf", false, true)
 	e.f2 = e.file(e.m2, "Drew deed.pdf", true, false)
 	e.f3 = e.file(e.m3, "Trust agreement.pdf", true, false)
 	e.f4 = e.fileAs(c.Attorney, e.m4, "Fourth memo.pdf", true, false)

@@ -6,7 +6,7 @@
 // context token for the viewer (the frame's ?context=, a context form field, or the
 // X-Togavsu-Context-Token header); the module verifies it with the core and makes every
 // core call with its own token plus that context token, so the core's roles, client scope and
-// attorney-only rules decide what the viewer sees.
+// Share with Client switch decide what the viewer sees.
 package portal
 
 import (

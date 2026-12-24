@@ -75,7 +75,6 @@ type File struct {
 	MatterID         *string `json:"matter_id"`
 	Origin           string  `json:"origin"`
 	Source           string  `json:"source"`
-	AttorneyOnly     bool    `json:"attorney_only"`
 	SharedWithClient bool    `json:"shared_with_client"`
 	CurrentVersionID *string `json:"current_version_id"`
 	TrashedAt        *string `json:"trashed_at"`
