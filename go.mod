@@ -3,7 +3,7 @@ module github.com/CharitonMedia/togavsu-client-portal
 go 1.27
 
 require (
-	github.com/CharitonMedia/togavsu v1.0.1-rc.3.0.20261224215410-81d9429d3c59
+	github.com/CharitonMedia/togavsu v1.0.1-rc.3.0.20261225045716-a066ac008832
 	github.com/jackc/pgx/v5 v5.13.0
 )
 
