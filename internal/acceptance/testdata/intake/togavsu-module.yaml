@@ -1,0 +1,34 @@
+# A stand-in for the intake module, for client-portal's acceptance suite only:
+# it publishes the detail_requests view client-portal reads for the Dashboard
+# follow-up alert and declares the questionnaire client tab (/portal/intake/questionnaire)
+# taking matter_id and send_id. It never ships.
+id: intake
+name: Intake (test fixture)
+version: "0.0.1"
+author: Chariton Media
+homepage: https://github.com/CharitonMedia/togavsu-client-portal
+license: Same as Togavsu
+price: Free
+container:
+  image: ghcr.io/charitonmedia/togavsu-intake-fixture
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  port: 8080
+tabs:
+  - id: questionnaire
+    title: Your questionnaire
+    placement: client
+    path: /client/questionnaire
+    params: [matter_id, send_id]
+data:
+  views:
+    - name: detail_requests
+      record: matter
+      key: matter_id
+      columns:
+        - name: request_id
+        - name: send_id
+        - name: contact_id
+        - name: form_title
+        - name: message
+        - name: status
+        - name: requested_at

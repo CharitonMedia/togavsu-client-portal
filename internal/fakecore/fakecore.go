@@ -165,6 +165,16 @@ type Provider struct {
 	Signatures []map[string]any
 }
 
+// Intake is the intake fixture module: whether it is installed and enabled, whether
+// the admin declined the client portal's optional view scope, and the rows its
+// detail_requests view publishes.
+type Intake struct {
+	Installed      bool
+	Declined       map[string]bool
+	DetailRequests []map[string]any
+	Fails          bool
+}
+
 // Payments is the core's built-in LawPay (core PRD section 8.23): Ready when
 // Administrative > Payments is set up, so a client may make trust deposits.
 type Payments struct {
@@ -202,12 +212,14 @@ type Core struct {
 	Firm           map[string]any
 	DaysAfterClose int
 	Provider       Provider
+	Intake         Intake
 	Payments       Payments
 	OtherNav       []map[string]any
 
 	MailFails           bool
 	ClientEventsRefused bool
 	AccessMailStatus    string
+	NavFails            bool
 	Calls               []string
 	seq                 int
 }
@@ -650,33 +662,62 @@ func (c *Core) settings(w http.ResponseWriter, r *http.Request, p principal) {
 	reply(w, http.StatusOK, rows)
 }
 
-// readView serves the lawpay-docuseal fixture's published view: 404 when it isn't
-// installed, 403 when the admin declined the client portal's scope for the view, and
-// otherwise the rows whose keyed record the viewer may read.
+// readView serves the lawpay-docuseal and intake fixture modules' published views:
+// 404 when the module isn't installed, 403 when the admin declined the client
+// portal's optional scope for the view, and otherwise the rows whose keyed record
+// the viewer may read.
 func (c *Core) readView(w http.ResponseWriter, r *http.Request, p principal) {
-	if r.PathValue("id") != "lawpay-docuseal" || !c.Provider.Installed {
-		problem(w, http.StatusNotFound, "not_found", "module")
-		return
-	}
+	mod := r.PathValue("id")
 	view := r.PathValue("view")
-	if c.Provider.Declined[view] {
-		problem(w, http.StatusForbidden, "scope_denied", "scope declined")
+	var rows []map[string]any
+	var key string
+	var visible func(id string) bool
+	switch mod {
+	case "lawpay-docuseal":
+		if !c.Provider.Installed {
+			problem(w, http.StatusNotFound, "not_found", "module")
+			return
+		}
+		if c.Provider.Declined[view] {
+			problem(w, http.StatusForbidden, "scope_denied", "scope declined")
+			return
+		}
+		switch view {
+		case "signature_requests":
+			rows, key = c.Provider.Signatures, "file_id"
+			visible = func(id string) bool { f := c.Files[id]; return f != nil && c.canSeeFile(p.user, f) }
+		default:
+			problem(w, http.StatusNotFound, "not_found", "view")
+			return
+		}
+	case "intake":
+		if c.Intake.Fails {
+			problem(w, http.StatusServiceUnavailable, "core_unavailable", "intake view")
+			return
+		}
+		if !c.Intake.Installed {
+			problem(w, http.StatusNotFound, "not_found", "module")
+			return
+		}
+		if c.Intake.Declined[view] {
+			problem(w, http.StatusForbidden, "scope_denied", "scope declined")
+			return
+		}
+		switch view {
+		case "detail_requests":
+			rows, key = c.Intake.DetailRequests, "matter_id"
+			visible = func(id string) bool { return c.Matters[id] != nil && c.canRead(p.user, id) }
+		default:
+			problem(w, http.StatusNotFound, "not_found", "view")
+			return
+		}
+	default:
+		problem(w, http.StatusNotFound, "not_found", "module")
 		return
 	}
 	ids := map[string]bool{}
 	for _, id := range r.URL.Query()["record_id"] {
 		ids[id] = true
-	}
-	var rows []map[string]any
-	var key string
-	var visible func(id string) bool
-	switch view {
-	case "signature_requests":
-		rows, key = c.Provider.Signatures, "file_id"
-		visible = func(id string) bool { f := c.Files[id]; return f != nil && c.canSeeFile(p.user, f) }
-	default:
-		problem(w, http.StatusNotFound, "not_found", "view")
-		return
 	}
 	out := []map[string]any{}
 	for _, row := range rows {
@@ -1156,6 +1197,10 @@ func (c *Core) firm(w http.ResponseWriter, _ *http.Request, _ principal) {
 func (c *Core) nav(w http.ResponseWriter, _ *http.Request, p principal) {
 	if !p.user.clientOnly() {
 		problem(w, http.StatusForbidden, "forbidden", "client role")
+		return
+	}
+	if c.NavFails {
+		problem(w, http.StatusServiceUnavailable, "core_unavailable", "nav")
 		return
 	}
 	out := []map[string]any{{"module_id": ModuleID, "tab_id": "home", "title": "Dashboard"}}

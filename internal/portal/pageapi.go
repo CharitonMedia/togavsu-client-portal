@@ -95,6 +95,9 @@ func (s *Server) apiDashboard(w http.ResponseWriter, r *http.Request, v *viewer)
 	if out.Awaiting == nil {
 		out.Awaiting = []awaiting{}
 	}
+	if out.IntakeFollowUps == nil {
+		out.IntakeFollowUps = []intakeFollowUp{}
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

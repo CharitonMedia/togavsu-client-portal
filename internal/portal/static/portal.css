@@ -14,6 +14,9 @@ main { padding: 16px; max-width: 960px; margin: 0 auto; }
 .card h2 { font-size: 1rem; margin: 0 0 6px; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .banner { border-left: 4px solid var(--accent); background: #eef4fa; padding: 10px 12px; margin: 0 0 12px; }
+.banner h2 { font-size: 1rem; margin: 0 0 6px; }
+.banner ul { margin: 0; padding-left: 20px; }
+.banner li { margin: 6px 0; }
 .button, button { display: inline-block; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
 .error { color: var(--bad); border: 1px solid var(--bad); padding: 8px 12px; border-radius: 6px; }
 .notice { color: var(--good); }

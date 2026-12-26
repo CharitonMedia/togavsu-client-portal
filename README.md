@@ -32,7 +32,7 @@ Get system mail working first. Every access email goes out as Togavsu system mai
 
 From an admin sign-in, find **Client Portal** under **Administrative > Modules and marketplace** and install it. The other route is this repository's release page: download `client-portal.signed.json` and upload it with **Install from a file**. Togavsu runs a package only when its signature matches a key the firm trusts.
 
-Sixteen permissions are required, each with its reason on the install screen. One is optional: `views:lawpay-docuseal.signature_requests:read`. Turned down, the portal hides documents waiting for the client's signature.
+Sixteen permissions are required, each with its reason on the install screen. Two are optional: `views:lawpay-docuseal.signature_requests:read` (hides documents waiting for the client's signature when turned down) and `views:intake.detail_requests:read` (hides pending intake follow-up alerts on the Dashboard when turned down).
 
 The card's settings, with their defaults:
 
