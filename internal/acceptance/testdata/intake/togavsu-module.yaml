@@ -1,0 +1,22 @@
+# A stand-in for the intake module, for client-portal's acceptance suite only: it
+# declares the questionnaire client tab the staff "request details" email links to
+# (/portal/intake/questionnaire) and answers that one page. The intake module owns
+# the questionnaire and the pending-details prompt (E03); this fixture only proves
+# the handoff lands on the intended questionnaire. It never ships.
+id: intake
+name: Intake (test fixture)
+version: "0.0.1"
+author: Chariton Media
+homepage: https://github.com/CharitonMedia/togavsu-client-portal
+license: Same as Togavsu
+price: Free
+container:
+  image: ghcr.io/charitonmedia/togavsu-intake-fixture
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  port: 8080
+tabs:
+  - id: questionnaire
+    title: Your questionnaire
+    placement: client
+    path: /client/questionnaire
+    params: [matter_id]

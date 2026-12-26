@@ -208,6 +208,7 @@ type Core struct {
 	MailFails           bool
 	ClientEventsRefused bool
 	AccessMailStatus    string
+	NavFails            bool
 	Calls               []string
 	seq                 int
 }
@@ -1156,6 +1157,10 @@ func (c *Core) firm(w http.ResponseWriter, _ *http.Request, _ principal) {
 func (c *Core) nav(w http.ResponseWriter, _ *http.Request, p principal) {
 	if !p.user.clientOnly() {
 		problem(w, http.StatusForbidden, "forbidden", "client role")
+		return
+	}
+	if c.NavFails {
+		problem(w, http.StatusServiceUnavailable, "core_unavailable", "nav")
 		return
 	}
 	out := []map[string]any{{"module_id": ModuleID, "tab_id": "home", "title": "Dashboard"}}
