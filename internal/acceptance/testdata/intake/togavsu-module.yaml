@@ -1,8 +1,7 @@
-# A stand-in for the intake module, for client-portal's acceptance suite only: it
-# declares the questionnaire client tab the staff "request details" email links to
-# (/portal/intake/questionnaire) and answers that one page. The intake module owns
-# the questionnaire and the pending-details prompt (E03); this fixture only proves
-# the handoff lands on the intended questionnaire. It never ships.
+# A stand-in for the intake module, for client-portal's acceptance suite only:
+# it publishes the detail_requests view client-portal reads for the Dashboard
+# follow-up alert and declares the questionnaire client tab (/portal/intake/questionnaire)
+# taking matter_id and send_id. It never ships.
 id: intake
 name: Intake (test fixture)
 version: "0.0.1"
@@ -19,4 +18,17 @@ tabs:
     title: Your questionnaire
     placement: client
     path: /client/questionnaire
-    params: [matter_id]
+    params: [matter_id, send_id]
+data:
+  views:
+    - name: detail_requests
+      record: matter
+      key: matter_id
+      columns:
+        - name: request_id
+        - name: send_id
+        - name: contact_id
+        - name: form_title
+        - name: message
+        - name: status
+        - name: requested_at

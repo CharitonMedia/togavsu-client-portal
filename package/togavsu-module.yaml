@@ -53,6 +53,9 @@ permissions:
   - scope: views:lawpay-docuseal.signature_requests:read
     required: false
     reason: List documents waiting for the client's signature.
+  - scope: views:intake.detail_requests:read
+    required: false
+    reason: Show intake questionnaires where staff requested more details on the client dashboard.
 widgets:
   - id: client-messages
     title: Client messages

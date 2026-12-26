@@ -16,6 +16,7 @@ const clientTemplates = `
 {{if .Body.Welcome}}<p class="welcome">{{.Body.Welcome}}</p>{{end}}
 {{range .Body.Replenishments}}<div class="banner" data-replenishment="{{.ID}}"><p>The firm asks you to add {{money .AmountCents}} to your trust account.{{if .Message}} {{.Message}}{{end}}</p>
   {{if $.Body.DepositOK}}{{if $.Choice.Active}}<a class="button" target="_top" href="{{deposit $.Choice.Active.ID .ID}}">Make a deposit</a>{{end}}{{end}}</div>{{end}}
+{{if .Body.IntakeFollowUps}}<section class="banner" data-intake-followups aria-label="Action needed"><h2>Action needed: staff requested more details</h2><ul>{{range .Body.IntakeFollowUps}}<li data-intake-request="{{.RequestID}}" data-matter="{{.MatterID}}"{{if .SendID}} data-send="{{.SendID}}"{{end}}>{{if .FormTitle}}<strong>{{.FormTitle}}</strong>{{if .Message}}: {{end}}{{end}}{{if .Message}}{{.Message}}{{else if not .FormTitle}}Please update your intake questionnaire.{{end}} <a class="button" target="_top" aria-label="Open {{if .FormTitle}}{{.FormTitle}}{{else}}questionnaire{{end}}" href="{{.Link}}">Open questionnaire</a></li>{{end}}</ul></section>{{end}}
 <section class="cards">
   <a class="card" href="{{link .V "/client/documents"}}"><h2>Documents</h2>{{if .Body.NewDocs}}<p><span class="dot" aria-hidden="true"></span> <span data-new-docs="{{.Body.NewDocs}}">{{.Body.NewDocs}} new</span></p>{{else}}<p>Nothing new</p>{{end}}</a>
   <a class="card" href="{{link .V "/client/messages"}}"><h2>Messages</h2><p data-unread="{{.Body.Unread}}">{{if .Body.Unread}}{{.Body.Unread}} unread{{else}}No unread messages{{end}}</p></a>
@@ -194,15 +195,16 @@ type awaiting struct {
 
 // homeBody is the dashboard. The JSON names are what GET /api/dashboard answers.
 type homeBody struct {
-	Welcome        string          `json:"welcome_text"`
-	NewDocs        int             `json:"new_documents"`
-	Unread         int             `json:"unread_messages"`
-	BalanceDue     int64           `json:"balance_due_cents"`
-	Trust          int64           `json:"trust_balance_cents"`
-	Replenishments []Replenishment `json:"replenishment_requests"`
-	DepositOK      bool            `json:"deposits_enabled"`
-	Next           *Appointment    `json:"next_appointment"`
-	Awaiting       []awaiting      `json:"awaiting_signature"`
+	Welcome         string           `json:"welcome_text"`
+	NewDocs         int              `json:"new_documents"`
+	Unread          int              `json:"unread_messages"`
+	BalanceDue      int64            `json:"balance_due_cents"`
+	Trust           int64            `json:"trust_balance_cents"`
+	Replenishments  []Replenishment  `json:"replenishment_requests"`
+	DepositOK       bool             `json:"deposits_enabled"`
+	Next            *Appointment     `json:"next_appointment"`
+	Awaiting        []awaiting       `json:"awaiting_signature"`
+	IntakeFollowUps []intakeFollowUp `json:"intake_follow_ups"`
 }
 
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request, v *viewer) {
@@ -310,6 +312,7 @@ func (s *Server) dashboard(ctx context.Context, v *viewer, c Choice) (homeBody, 
 			}
 		}
 	}
+	b.IntakeFollowUps = s.intakeFollowUps(ctx, v, contact, c.Scope())
 	return b, nil
 }
 

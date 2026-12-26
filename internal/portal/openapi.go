@@ -86,7 +86,7 @@ var Endpoints = []endpoint{
 		Summary: "Choose the active matter. It is kept for the next sign-in.",
 		Body:    map[string]any{"matter_id": str("One of the client's matters.")}, Required: []string{"matter_id"}},
 	{Method: "get", Path: "/api/dashboard", ID: "getDashboard", Who: "client",
-		Summary: "The client's Dashboard: new documents, unread messages, balance due, trust balance, replenishment requests, next appointment, and documents waiting for their signature. access_ended is true when the client has no matter left; firm then gives the firm's phone and email.",
+		Summary: "The client's Dashboard: new documents, unread messages, balance due, trust balance, replenishment requests, next appointment, documents waiting for their signature, and pending intake detail requests. access_ended is true when the client has no matter left; firm then gives the firm's phone and email.",
 		Query:   []param{qMatterChooses}},
 	{Method: "get", Path: "/api/documents", ID: "listDocuments", Who: "client",
 		Summary: "The documents the firm shared with the client on a matter, newest first, with which ones are new and the client's signature requests.",

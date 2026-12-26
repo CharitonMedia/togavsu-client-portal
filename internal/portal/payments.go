@@ -48,10 +48,11 @@ type SignatureRequest struct {
 	ExpiresAt        *int64 `json:"expires_at"`
 }
 
-// readView reads one of the provider's views for the record ids. ok is false when the
-// view isn't available to this viewer for any reason.
-func readView[T any](ctx context.Context, s *Server, v *viewer, view string, ids []string) ([]T, bool) {
-	if len(ids) == 0 {
+// readModuleView reads one published view from module for the given core record ids.
+// ok is false when the view isn't available to this viewer for any reason (missing or
+// disabled module, declined optional scope, or core error).
+func readModuleView[T any](ctx context.Context, s *Server, v *viewer, module, view string, ids []string) ([]T, bool) {
+	if len(ids) == zero {
 		return nil, true
 	}
 	q := url.Values{}
@@ -61,13 +62,19 @@ func readView[T any](ctx context.Context, s *Server, v *viewer, view string, ids
 	var out struct {
 		Data []T `json:"data"`
 	}
-	if err := s.api.Get(ctx, v.Token, "/api/v1/modules/"+Provider+"/views/"+view+"?"+q.Encode(), &out); err != nil {
+	if err := s.api.Get(ctx, v.Token, "/api/v1/modules/"+module+"/views/"+view+"?"+q.Encode(), &out); err != nil {
 		if st := coreapi.StatusOf(err); st != http.StatusNotFound && st != http.StatusForbidden {
-			s.logf("client-portal: %s view %s: %v", Provider, view, err)
+			s.logf("client-portal: %s view %s: %v", module, view, err)
 		}
 		return nil, false
 	}
 	return out.Data, true
+}
+
+// readView reads one of the provider's views for the record ids. ok is false when the
+// view isn't available to this viewer for any reason.
+func readView[T any](ctx context.Context, s *Server, v *viewer, view string, ids []string) ([]T, bool) {
+	return readModuleView[T](ctx, s, v, Provider, view, ids)
 }
 
 // depositsEnabled reports whether the core lets the client make a trust deposit on
