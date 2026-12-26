@@ -225,7 +225,7 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"openapi": "3.1.0",
-		"info":    map[string]string{"title": "Client Portal module API", "version": "1.0.3"},
+		"info":    map[string]string{"title": "Client Portal module API", "version": "1.0.4"},
 		"servers": []map[string]string{{"url": "/m/" + ID}},
 		"paths":   paths,
 		"components": map[string]any{"securitySchemes": map[string]any{"contextToken": map[string]string{

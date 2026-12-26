@@ -570,7 +570,7 @@ All tests are Go and run in the existing "Core tests" CI job (`go test ./...` ag
 ```
 modules/client-portal/
   README.md                  what it does, build, sign and install steps, as matter-clock's
-  Dockerfile                 distroless image, ENTRYPOINT ["/client-portal", "serve"]
+  Dockerfile                 scratch image, ENTRYPOINT ["/client-portal", "serve"]
   cmd/client-portal/main.go  "serve" and "package -key -out" subcommands, as matter-clock's
   package.go                 //go:embed package; Build(priv, edit), as matterclock.Build
   portal.go                  Server, routes, context-token checks, core API client
