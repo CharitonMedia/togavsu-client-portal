@@ -28,14 +28,15 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -o /out/client-portal ./cmd/client-portal
 # An empty /tmp for the final image, world-writable with the sticky bit.
-RUN mkdir /out/tmp && chmod 1777 /out/tmp
+# It sits under its own parent so the copy below keeps its mode.
+RUN mkdir -p /out/root/tmp && chmod 1777 /out/root/tmp
 
 # The final image holds the binary, the CA certificates, the time zone data and an
 # empty /tmp. It has no shell and no package manager.
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
-COPY --from=build /out/tmp /tmp
+COPY --from=build /out/root/ /
 COPY --from=build /out/client-portal /client-portal
 USER 65532:65532
 EXPOSE 8080
