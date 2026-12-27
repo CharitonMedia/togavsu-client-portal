@@ -11,9 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // ContextHeader carries a frame's context token on a module's calls back to the core.
@@ -31,9 +34,10 @@ type Client struct {
 
 // Error is a core answer other than 2xx.
 type Error struct {
-	Status int
-	Code   string
-	Detail string
+	RetryAfter int64
+	Status     int
+	Code       string
+	Detail     string
 	// Message is the core's line for the person (the problem's message key).
 	Message string
 	Field   string
@@ -113,6 +117,14 @@ func (c *Client) Raw(ctx context.Context, rq Request) (*http.Response, error) {
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		defer resp.Body.Close()
 		e := &Error{Status: resp.StatusCode, Method: rq.Method, Path: rq.Path}
+		if resp.StatusCode == http.StatusTooManyRequests {
+			raw := resp.Header.Get("Retry-After")
+			if delay, err := strconv.ParseUint(raw, 10, 63); err == nil {
+				e.RetryAfter = int64(delay)
+			} else if at, err := http.ParseTime(raw); err == nil {
+				e.RetryAfter = int64(math.Ceil(time.Until(at).Seconds()))
+			}
+		}
 		var p struct {
 			Code    string `json:"code"`
 			Detail  string `json:"detail"`
