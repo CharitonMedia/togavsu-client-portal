@@ -34,6 +34,12 @@ import (
 // ID is the module id.
 const ID = "client-portal"
 
+// Bound automatic verification retries to one second. Core counts requests per minute.
+const (
+	verificationRetryLimit = "1s"
+	coreRateWindow         = "1m"
+)
+
 // Small fixed numbers spelled as arithmetic for the core's AC-030 source check
 // (modulekit.CheckSource), as the core's matter-clock does.
 var (
@@ -263,7 +269,21 @@ func (s *Server) auth(r *http.Request) (*viewer, error) {
 		Module   string   `json:"module"`
 		MatterID *string  `json:"matter_id"`
 	}
-	err := s.api.Post(r.Context(), tok, "/api/v1/modules/"+ID+"/context-tokens/verify", nil, &out)
+	verify := func() error {
+		return s.api.Post(r.Context(), tok, "/api/v1/modules/"+ID+"/context-tokens/verify", nil, &out)
+	}
+	err := verify()
+	// Only repeat the read-only verification of a GET, once, on an explicit short delay.
+	var limited *coreapi.Error
+	if r.Method == http.MethodGet && errors.As(err, &limited) && limited.Status == http.StatusTooManyRequests && limited.RetryAfter == int64(one) {
+		delay, _ := time.ParseDuration(verificationRetryLimit)
+		select {
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		case <-time.After(delay):
+			err = verify()
+		}
+	}
 	if st := coreapi.StatusOf(err); st == http.StatusUnauthorized || st == http.StatusForbidden {
 		return nil, errNoToken
 	}
@@ -353,14 +373,25 @@ func conflict(msg string) *apiError {
 	return &apiError{Status: http.StatusConflict, Code: "conflict", Message: msg}
 }
 
-// asAPIError maps an error to what the viewer is told. A core 404 stays 404; anything
-// else from the core is the core being unreachable.
+// asAPIError maps core errors to safe viewer messages.
 func asAPIError(err error) *apiError {
 	var ae *apiError
 	if errors.As(err, &ae) {
 		return ae
 	}
 	switch st := coreapi.StatusOf(err); st {
+	case http.StatusTooManyRequests:
+		window, _ := time.ParseDuration(coreRateWindow)
+		delay := int64(window.Seconds())
+		var upstream *coreapi.Error
+		if errors.As(err, &upstream) && upstream.RetryAfter > int64(zero) {
+			delay = upstream.RetryAfter
+		}
+		unit := "seconds"
+		if delay == int64(one) {
+			unit = "second"
+		}
+		return &apiError{Status: st, Code: "rate_limited", RetryAfter: delay, Message: fmt.Sprintf("The portal is temporarily busy. Please try again in %d %s.", delay, unit)}
 	case http.StatusNotFound:
 		return errNotFound
 	case http.StatusUnauthorized:
