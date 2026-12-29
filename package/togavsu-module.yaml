@@ -221,95 +221,231 @@ help:
   pages:
     - id: overview
       title: Client portal overview
-      keywords: [portal, client, sign in]
+      keywords: [portal, client, client login, sign in, client website, what clients see, dashboard, access ended, closed matter, welcome text, pay online, deposit, client view, portal settings, MyCase portal]
       covers: [/modules/client-portal/tabs/inbox]
       body: |
-        A client signs in at the normal sign-in page and lands on their portal
-        Dashboard.
+        The client portal is where your clients sign in to see their matters. A client uses the same Togavsu sign-in page your staff use and lands on their own Dashboard. They see only matters where they are a client party.
 
-        **What clients see.** Only matters where they are a client party, newest first:
+        ### Where staff find the portal
 
-        - **Dashboard**: new documents, unread messages, the balance due on sent
-          invoices, their own trust balance and any replenishment request, and their
-          next appointment.
-        - **Documents**: files staff shared with the client. Clients can upload files
-          to a matter and download everything as one zip.
-        - **Invoices**: sent, viewed, and paid invoices. Opening one marks it viewed.
-          **Pay** on an invoice with a balance due, and **Make a deposit** on the
-          Dashboard and Account pages, open Togavsu's secure LawPay page. The money
-          goes into the client's trust account on that matter; staff apply it to the
-          invoice from the matter's billing. Pay shows only once
-          **Administrative > Payments** is set up.
+        - **Messages** in the sidebar, under Communications, is the firm-wide inbox of client messages.
+        - Each matter has a **Messages** tab for that matter's conversations.
+        - Each matter has a **Portal access** panel, where you create a client's sign-in or turn it off.
+        - The home screen can show a **Client messages** widget, and Quick create has **New message**.
+
+        Admins, attorneys, and staff can use these. An accountant can't, and a client sees only their own portal.
+
+        ### What a client sees in the portal
+
+        - **Dashboard**: new documents, unread messages, the balance due on sent invoices, their trust balance, any request to add money to trust, their next appointment, and documents waiting for their signature.
+        - **Documents**: files staff shared with them. They can view or download each one, press **Download all** for one zip file, and upload their own.
+        - **Invoices**: invoices that are sent, viewed, or paid. Drafts and voided invoices never show. Opening one marks it viewed.
         - **Messages**: conversations with the firm about one matter.
-        - **Account**: their contact details and a link to change their password.
+        - **Account**: their contact details, trust account activity, and **Change password**.
 
-        A closed matter stays in the portal for the number of days set in
-        **Administrative > Security > Client Access After a Matter Closes** (14 by
-        default), then the client sees "access ended" with the firm's phone and email.
+        Other modules can add tabs, such as Discovery and Intake questionnaires. A client with more than one matter picks one before they upload, write, or pay. The portal remembers the choice.
 
-        **Where staff find it.** **Communications > Messages** in the sidebar is the
-        firm-wide inbox. Each matter has a **Messages** tab and a **Portal access**
-        panel. Upload limits, the longest message, and client email notices are set on
-        the Client Portal card under **Administrative > Modules and marketplace**.
+        ### What a client never sees
+
+        In the portal, a client can't see the matter's notes, tasks, time entries, or draft invoices. A document shows only after someone turns on Share with Client for that file, or attaches it to a portal message. An uploaded file from the client is shared with them from the start. Filing an email to the matter doesn't share it.
+
+        To check what one client can see, open the matter's documents and look for the files with Share with Client turned on.
+
+        ### How clients pay or make a deposit in the portal
+
+        **Pay** shows on an invoice that has a balance due. **Make a deposit** shows on the client's Dashboard and Account pages. Both open Togavsu's secure LawPay page. The money goes into the client's trust account on that matter. It doesn't pay the invoice by itself: staff apply it from the matter's billing.
+
+        If a client says there is no **Pay** button, check that LawPay is set up in [Administrative > Payments](/admin?tab=payments), that the invoice was sent, and that it still has a balance.
+
+        ### When a client says their portal access has ended
+
+        The client sees "Your portal access has ended" with the firm's phone and email when none of their matters is open to them any more. A closed matter stays in the portal for 14 days by default. An admin changes that with the Client access after closing setting in [Administrative > Security](/admin?tab=security).
+
+        Reopening the matter gives the client access again. If the matter is still open, check that the client is on it as a client party.
+
+        ### Client Portal settings
+
+        An admin changes these on the Client Portal card under [Administrative > Modules and marketplace](/admin?tab=modules), then clicks Save settings:
+
+        - **Largest client upload in MB**: 250 by default.
+        - **Client upload MB per matter per 24 hours**: 2048 by default.
+        - **Client uploads per matter per 24 hours**: 100 by default.
+        - **Client uploads per client per 5 minutes**: 90 by default.
+        - **Longest message in characters**: 10000 by default, for staff and clients.
+        - **Email the client when staff send a message**: on by default.
+        - **Dashboard welcome text for clients**: shows at the top of every client's Dashboard. It's empty by default.
     - id: messages
       title: Client messages
-      keywords: [message, inbox, unread, thread, attach]
+      keywords: [message, inbox, unread, thread, attach, attachment, secure message, write to a client, reply to a client, archive, close conversation, retract, unsend, delete a message, read receipt, client chat, new message]
       covers: [client-portal.client-messages, /modules/client-portal/tabs/messages]
       body: |
-        **Inbox.** Open **Communications > Messages**. The number beside it counts
-        unread client messages on matters you can see. Filter by matter or by contact.
-        Archived conversations leave the inbox; pick **Archived** in the status filter
-        to find them.
+        Client messages are private conversations between your firm and one client about one matter. The client reads and answers them in the portal. They aren't email or text messages. Open **Messages** in the sidebar, under Communications, for every matter you can see, or the **Messages** tab on one matter.
 
-        **Matter tab.** On a matter, open the **Messages** tab to see that matter's
-        conversations and start a new one with a client party. Conversations start only
-        on open matters.
+        ### Read and filter the Messages inbox
 
-        **Writing.** Each conversation is with one client contact. Use **Attach** to
-        link documents already on the matter; attaching a document shares it with the
-        client and adds a "sent to client" row to the timeline every time. The client
-        gets an email that a message is waiting, with a portal link and never the
-        message itself.
+        The number beside **Messages** in the sidebar counts unread client messages on matters you can see. The inbox lists conversations, newest message first, with the client, the matter, and how many are unread.
 
-        **Read receipts.** "Read" shows under your message once the client opens the
-        conversation. Opening a conversation marks the client's messages read, but
-        only when its Messages panel is shown.
+        Pick a **Matter** or a **Status** and press **Filter**. **Current** leaves out archived conversations. The other choices are **Active**, **Closed**, and **Archived**. The top search box also finds words in portal messages.
 
-        **Closing.** **Archive** hides a conversation from the inbox; it stays
-        readable. **Close** stops new messages from either side. **Retract** removes
-        your own message; the client then sees "Message removed".
+        A matter's own **Messages** tab lists all of its conversations, archived and closed ones too.
 
-        **Arranging.** On the inbox, a matter's Messages tab, and a conversation,
-        click **Customize** to move, hide, or show panels. Only you see your
-        arrangement; **Save as** keeps it under a name.
+        ### Write to a client
 
-        **Agent endpoints.** Agents arrange these screens with the same JSON calls the
-        Customize buttons use, under /m/client-portal/api/layouts/ followed by the
-        screen: inbox, thread, or matter. GET reads your arrangement. POST
-        panels/(panel)/(op) hides, shows, or moves a panel; op is hide, show, up,
-        down, side, or main. POST setups saves a setup by name. Under
-        setups/(setup id), POST apply, default, rename, or overwrite, or DELETE it.
-        POST reset opens a saved setup or the standard layout; send standard as the
-        setup id for the standard layout. POST role-layout sets a role's starting
-        layout, which only admins may do. A setup name you already use is refused
-        with 409 conflict. The module's openapi.json lists every call.
+        1. Open the matter's **Messages** tab and click **New message**. Or open **Messages** in the sidebar, click **New message**, and choose an open matter.
+        2. Pick the **Client**. Each conversation is with one client contact.
+        3. Type a **Subject** if you want one, up to 200 characters, and your **Message**.
+        4. Tick any documents to attach. That shares them with the client.
+        5. Press **Send**.
+
+        The client gets an email that a message is waiting, with a portal link and never the message itself. The message shows on the matter's timeline too. To answer in a conversation, open it, type in **Reply**, and press **Send**.
+
+        ### Attach a document to a client message
+
+        Under the message box, tick documents in the list headed "Attach documents (attaching shares the document with the client)". The list holds files already on the matter. To send a file from your computer, add it to the matter's documents first, then open the message again.
+
+        A document marked "(not shared yet)" becomes visible in the client's portal when you send. It stays shared, even if you retract the message later. To take it back, turn off Share with Client on the file. Each attached document adds a line to the matter's timeline every time you send it.
+
+        ### Take back a message you sent to a client
+
+        Messages can't be edited. To remove your own, open the conversation, press **Retract** under the message, and press **Confirm**. The client then sees "Message removed" in its place. There is no undo.
+
+        You can retract only your own messages, not a coworker's or the client's. Retracting doesn't unsend the notice email, and it doesn't unshare a document you attached.
+
+        ### See whether the client read your message
+
+        **Read** shows beside your message once the client opens the conversation in the portal. If it doesn't show, they haven't opened it.
+
+        Opening a conversation marks the client's messages read for the whole firm, so the unread count drops for everyone. If you hid the Messages panel on that screen, they stay unread.
+
+        ### Archive, close, or reopen a client conversation
+
+        Open the conversation and use the buttons under Conversation status:
+
+        - **Archive** takes it out of the inbox. It stays readable, and both sides can still write in it. A new client message doesn't bring it back to the inbox, so use this for finished conversations.
+        - **Close** stops new messages from both sides. The client sees "This conversation is closed."
+        - **Reopen** makes it active again.
+
+        A closed conversation stays in the inbox until you archive it, and archiving it lets both sides write again. Conversations can't be deleted.
+
+        ### Why a client message was refused
+
+        - "Messages start only on open matters.": you can't start a conversation on a closed or on-hold matter. You can still answer one that isn't closed.
+        - "This matter has no client party to write to.": add the client to the matter's parties first.
+        - "This conversation is closed.": press **Reopen**, then send.
+        - "A document you attached can't be sent.": the file was moved, deleted, or is on another matter. Nothing was sent.
+        - "That message is longer than 10000 characters.": shorten it, or have an admin raise the limit in the Client Portal settings.
+
+        ### If the client got no email about a message
+
+        The message is still in their portal. No email goes out when the client has no portal sign-in, when their access is turned off, or when an admin turned off **Email the client when staff send a message**. Check the matter's **Portal access** panel first: it shows whether the client's portal is on and the email address used.
+
+        If access is on, the firm's outgoing mail may not be working. An admin can check [Administrative > Notifications and mail](/admin?tab=mail).
+
+        ### If the unread number is up but the inbox looks empty
+
+        The sidebar number counts unread messages in archived conversations too, but the inbox hides those. In **Messages**, set **Status** to **Archived** and press **Filter**, then open the conversation. Press **Reopen** if you want it back in the inbox.
+
+        You see only matters you have access to. If a coworker can see a conversation and you can't, ask an admin about your access to that matter.
+
+        ### Who is told when a client writes
+
+        A client message or upload sends a notification to the matter's team: the responsible attorney and the assigned staff. By default a message shows in Togavsu and comes by email, and an upload shows in Togavsu only. Each person changes that in their own [settings](/me/settings), under "A client sent a portal message" and "A client uploaded a document".
+
+        If nobody was told, check that the matter has a responsible attorney and assigned staff.
+
+        ### Arrange the message screens
+
+        On the inbox, a matter's Messages tab, and a conversation, click **Customize** to move, hide, or show panels, then **Done**. Only you see your arrangement. **Save as** keeps it under a name. If the reply box or the message list is missing, that panel may be hidden: click **Customize** and show it again under Hidden panels.
+
+        ### Agent endpoints
+
+        Agents arrange these screens with the same JSON calls the Customize buttons use, under /m/client-portal/api/layouts/ followed by the screen: inbox, thread, or matter. GET reads your arrangement. POST panels/(panel)/(op) hides, shows, or moves a panel; op is hide, show, up, down, side, or main. POST setups saves a setup by name. Under setups/(setup id), POST apply, default, rename, or overwrite, or DELETE it. POST reset opens a saved setup or the standard layout; send standard as the setup id for the standard layout. POST role-layout sets a role's starting layout, which only admins may do. A setup name you already use is refused with 409 conflict. The module's openapi.json lists every call.
     - id: access
       title: Giving a client portal access
-      keywords: [portal access, temporary password, resend, reset]
+      keywords: [portal access, temporary password, resend, reset, invite a client, client login, client password, forgot password, locked out, turn off access, client can't sign in, send invitation, revoke access, portal invite]
       covers: [/modules/client-portal/matter-items/access]
       body: |
-        Open the matter and its **Portal access** panel. Every client party on the
-        matter is listed with their portal status.
+        A client needs a portal sign-in before they can use the portal. You create it from one of their matters, in the **Portal access** panel. The panel lists every client party on the matter with "Portal on", "Portal off", or "No portal access" and the email address they sign in with. Admins, attorneys, and staff can do this.
 
-        - **Send portal access** creates the client's sign-in if they have none and
-          emails them a one-time temporary password and the sign-in address. The panel
-          shows "Sent to" and the address, or "Not sent" when the email failed, so you
-          can try again.
-        - **Temporary password** sets a new temporary password and shows it to you
-          once, to read to the client by phone. Their old sessions end.
-        - **Turn off** blocks the client from signing in until someone presses
-          **Turn on**. The contact and the matters stay as they were.
+        ### Invite a client to the portal
 
-        After **Send portal access** or **Temporary password**, the client sets a new
-        password at the next sign-in. A person who also has a staff sign-in can't be
-        given portal access here.
+        1. Make sure the contact has a primary email address and is a client party on the matter.
+        2. Open the matter and find the **Portal access** panel.
+        3. Press **Send portal access** beside the client's name.
+        4. Look for "Sent to" and the address. "Not sent" means the email didn't go out.
+
+        The email has their sign-in address, a temporary password, and the firm's sign-in page. They set their own password the first time they sign in. One sign-in covers all of their matters with the firm, so do this once per client.
+
+        ### Resend portal access or reset a client's password
+
+        In the matter's **Portal access** panel, use one of these:
+
+        - **Send portal access** again emails the client a new temporary password. Their old password stops working, so press it only when they need it.
+        - **Temporary password** shows you a new one on the screen, once, to read to the client by phone. It isn't emailed, and their open sessions end.
+
+        Either way, the client sets a new password at the next sign-in. Nobody at the firm can see a client's own password.
+
+        ### If the portal email says Not sent
+
+        The client's sign-in was created, but the email with the password didn't go out. Press **Temporary password** in the **Portal access** panel and read the password to the client by phone. They sign in on the firm's normal Togavsu sign-in page with the email shown beside their name.
+
+        Then ask an admin to check outgoing mail in [Administrative > Notifications and mail](/admin?tab=mail). Once mail works, **Send portal access** emails a new password.
+
+        ### Turn a client's portal access off or on
+
+        In the matter's **Portal access** panel, press **Turn off**. The client can't sign in until someone presses **Turn on**. This covers all of the client's matters, not only this one. The contact, matters, messages, and documents stay as they were.
+
+        To end access to one matter only, close that matter or take the client off as a client party. A closed matter leaves the portal by itself after 14 days by default.
+
+        ### Why portal access was refused
+
+        - "This contact has no email address.": add an email to the contact, make it the primary one, and try again.
+        - "This person also signs in as firm staff, so the portal can't manage their sign-in.": someone with a staff sign-in can't get portal access here.
+        - "This matter has no client party.": add the client to the matter's parties first.
+        - "This client has no portal access yet.": press **Send portal access** before you set a temporary password.
+
+        ### If a client can't sign in to the portal
+
+        1. Open one of the client's matters and look at **Portal access**.
+        2. If it says "Portal off", press **Turn on**.
+        3. If it says "No portal access", press **Send portal access**.
+        4. If it says "Portal on", check the email address with the client. They must sign in with that one.
+        5. If the address is right, press **Temporary password** and read it to them.
+
+        A client who signs in but sees "Your portal access has ended" has no matter open to them any more.
+    - id: client-documents
+      title: Client uploads and shared documents
+      keywords: [client upload, client can't upload, file too large, wrong file type, share a document, portal documents, download all, shared files, upload limit, photo, HEIC, client files]
+      covers: []
+      body: |
+        Clients see shared documents on the **Documents** tab of the portal and can send you files from the same page. What they upload goes straight onto the matter and stays shared with them.
+
+        ### Share a document with a client
+
+        Open the matter's documents in Togavsu and turn on Share with Client for the file. It shows on the client's **Documents** tab right away, with a dot that marks it new until they view it. Turning the switch off hides it again.
+
+        Sharing by itself doesn't tell the client. To let them know, send a portal message and attach the document. That shares it too, and the client gets an email that a message is waiting.
+
+        ### Where a client's upload goes
+
+        A file a client uploads in the portal is saved to the matter they picked. The matter's team gets a notification. The file is listed with the matter's other documents, and the client can see it on their own **Documents** tab.
+
+        If you can't find an upload, check the client's other matters. A client with several matters chooses one before uploading, and may have picked the wrong one.
+
+        ### If a client can't upload a file
+
+        The portal takes PDF, JPEG, PNG, HEIC, Word (DOC and DOCX), Excel (XLS and XLSX), TXT, and CSV files. It reads the file itself, so renaming a file doesn't help. The messages a client may see:
+
+        - "That file has to be a PDF, Word, Excel, text, or image file.": save it as one of those, or have them send it another way. Video, audio, and zip files are refused.
+        - "That file is larger than 250 MB.": split it, or have an admin raise the limit.
+        - "That's a lot of uploads at once.": a wait of a few minutes fixes it.
+        - "That's as much as this portal accepts in a day.": the matter reached its limit for 24 hours.
+        - "That file was empty.": the client should save the file again and retry.
+
+        An admin sets the limits on the Client Portal card under [Administrative > Modules and marketplace](/admin?tab=modules).
+
+        ### Change a client's phone or address from the portal
+
+        On the portal's **Account** tab, clients change their own email, phone, and mailing address and press **Save**. The change goes to their contact in Togavsu, which keeps the old details in the contact's history.
+
+        If the phone is refused, the client should type the area code, or a plus sign and the country code for a number outside the United States, such as +12025550105.
