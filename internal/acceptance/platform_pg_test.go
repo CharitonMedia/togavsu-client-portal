@@ -258,7 +258,7 @@ func TestPlatform(t *testing.T) {
 	dep := e.c.Last(ID)
 
 	t.Run("MOD-POR-33", func(t *testing.T) {
-		if dep.Version != "1.0.6" || !e.c.SchemaExists(ID) {
+		if dep.Version != "1.0.7" || !e.c.SchemaExists(ID) {
 			t.Fatalf("deployment %s %s, schema %v", dep.Module, dep.Version, e.c.SchemaExists(ID))
 		}
 		var schema, owner string
@@ -266,8 +266,8 @@ func TestPlatform(t *testing.T) {
 		if err != nil || schema != "mod_client_portal" || owner != dep.Secrets["togavsu_db_role"] {
 			t.Fatalf("message_threads is in %q owned by %q (%v)", schema, owner, err)
 		}
-		if n := e.c.Count(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'mod_client_portal'`); n != 9 { // eight tables and the thread_summary view
-			t.Errorf("%d relations in mod_client_portal, want 9", n)
+		if n := e.c.Count(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'mod_client_portal'`); n != 11 { // ten tables and the thread_summary view
+			t.Errorf("%d relations in mod_client_portal, want 11", n)
 		}
 		for _, tbl := range []string{"contacts", "files", "matters", "users"} {
 			var id string
@@ -281,14 +281,14 @@ func TestPlatform(t *testing.T) {
 		}
 		// An update whose applied migration changed is stopped.
 		changed := e.signed(func(f map[string][]byte) {
-			f["togavsu-module.yaml"] = []byte(strings.Replace(string(f["togavsu-module.yaml"]), `version: "1.0.6"`, `version: "1.0.7"`, 1))
+			f["togavsu-module.yaml"] = []byte(strings.Replace(string(f["togavsu-module.yaml"]), `version: "1.0.7"`, `version: "1.0.8"`, 1))
 			f["migrations/0001_messages.sql"] = append(f["migrations/0001_messages.sql"], []byte("\n-- changed after it was applied\n")...)
 		})
 		r := e.c.TryUpdate(ID, changed)
 		if r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body, "migration") {
 			t.Errorf("update with a changed applied migration = %d %s", r.Code, r.Body)
 		}
-		if e.c.Last(ID).Version != "1.0.6" {
+		if e.c.Last(ID).Version != "1.0.7" {
 			t.Error("the refused update was deployed")
 		}
 	})

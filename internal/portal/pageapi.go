@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // JSON endpoints for what the client pages show and do, and for the staff new-message
@@ -114,6 +115,8 @@ type documentJSON struct {
 	Extension    string          `json:"extension"`
 	MatterID     string          `json:"matter_id"`
 	CreatedAt    string          `json:"created_at"`
+	AddedAt      string          `json:"added_at,omitempty"`
+	FromClient   bool            `json:"from_client"`
 	New          bool            `json:"new"`
 	Signatures   []signatureJSON `json:"signatures"`
 	ViewPath     string          `json:"view_path,omitempty"`
@@ -153,7 +156,12 @@ func (s *Server) apiDocuments(w http.ResponseWriter, r *http.Request, v *viewer)
 	}
 	out := make([]documentJSON, 0, len(docs))
 	for _, d := range docs {
-		out = append(out, docJSON(d.File, d.New, d.Signatures))
+		j := docJSON(d.File, d.New, d.Signatures)
+		j.FromClient = d.FromClient
+		if !d.Added.IsZero() {
+			j.AddedAt = d.Added.UTC().Format(time.RFC3339)
+		}
+		out = append(out, j)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"matter_id": c.Active.ID, "data": out})
 }
@@ -164,7 +172,17 @@ func (s *Server) apiViewDocument(w http.ResponseWriter, r *http.Request, v *view
 		s.fail(w, r, true, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, docJSON(f, false, nil))
+	past, err := s.documentHistory(r.Context(), []File{f})
+	if err != nil {
+		s.fail(w, r, true, err)
+		return
+	}
+	j := docJSON(f, false, nil)
+	j.FromClient = f.Source == clientUpload
+	if p, ok := past[f.ID]; ok {
+		j.FromClient, j.AddedAt = p.fromClient, p.added.Format(time.RFC3339)
+	}
+	writeJSON(w, http.StatusOK, j)
 }
 
 // --- invoices ---

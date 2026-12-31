@@ -144,6 +144,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/archives", s.clientAPI(s.apiArchive))
 	m.HandleFunc("GET /api/access", s.staffAPI(s.apiListAccess))
 	m.HandleFunc("POST /api/access/{contact_id}/{action}", s.staffAPI(s.apiAccessAction))
+	m.HandleFunc("POST /api/history", s.staffAPI(s.apiHistory))
 	m.HandleFunc("GET /api/thread-options", s.staffAPI(s.apiThreadOptions))
 	m.HandleFunc("GET /api/widget", s.staffAPI(s.apiWidget))
 	m.HandleFunc("GET /api/matters", s.clientAPI(s.apiMyMatters))
@@ -215,6 +216,7 @@ type viewer struct {
 	MatterID string
 
 	me       *Me
+	firm     *FirmProfile
 	matters  map[string]Matter
 	missing  map[string]bool
 	contacts map[string]Contact

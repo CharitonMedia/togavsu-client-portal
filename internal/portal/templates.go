@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
@@ -23,12 +22,6 @@ var funcs = template.FuncMap{
 	"vals": func(token string) string {
 		b, _ := json.Marshal(map[string]string{"context": token})
 		return string(b)
-	},
-	"when": func(unix int64) string {
-		if unix == int64(zero) {
-			return ""
-		}
-		return time.Unix(unix, 0).UTC().Format("Jan 2, 2006 3:04 PM") + " UTC"
 	},
 	"css":      func(s string) template.CSS { return template.CSS(s) },
 	"pay":      payLink,
@@ -104,7 +97,7 @@ const layouts = `
 
 {{define "thread-messages"}}<ol class="messages">
 {{range .}}<li class="msg {{.AuthorKind}}" id="msg-{{.ID}}">
-  <div class="meta"><strong>{{.AuthorName}}</strong> <time>{{when .CreatedAt}}</time>{{if .ReadAt}} <span class="read">Read</span>{{end}}</div>
+  <div class="meta"><strong>{{.AuthorName}}</strong> <time>{{.When}}</time>{{if .ReadAt}} <span class="read">Read</span>{{end}}</div>
   {{if .Removed}}<p class="removed">Message removed</p>{{else}}<p class="body">{{.Body}}</p>
   {{if .Attachments}}<ul class="attachments">{{range .Attachments}}<li data-file="{{.FileID}}">{{.Name}}</li>{{end}}</ul>{{end}}{{end}}
 </li>{{end}}

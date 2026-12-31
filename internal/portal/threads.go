@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/CharitonMedia/togavsu-client-portal/internal/coreapi"
@@ -44,6 +45,8 @@ type Message struct {
 	ReadAt       *int64       `json:"read_at"`
 	CreatedAt    int64        `json:"created_at"`
 	Attachments  []Attachment `json:"attachments"`
+	// When is CreatedAt in words, in the firm's time zone.
+	When string `json:"-"`
 }
 
 // Attachment links a core file to a message.
@@ -260,7 +263,9 @@ func (s *Server) messages(ctx context.Context, v *viewer, t Thread) ([]Message, 
 	if err != nil {
 		return nil, err
 	}
+	firm := s.firm(ctx, v)
 	for i := range out {
+		out[i].When = firm.Moment(time.Unix(out[i].CreatedAt, int64(zero)))
 		if out[i].AuthorKind == "staff" {
 			out[i].AuthorName = names[out[i].AuthorUserID]
 		} else {
