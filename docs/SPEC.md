@@ -400,6 +400,26 @@ CREATE TABLE upload_windows (
 
 `client_uploads` is the per-matter 24-hour ledger for the volume caps, because the core's file list has no source or date filter. `upload_windows` is Unified's fixed 5-minute window, keyed on the client user. `file_views` drives the "new" dot and records inline views only; downloads are the core's audit record.
 
+```sql
+-- migrations/0003_history.sql
+CREATE TABLE history_sources (
+  kind TEXT NOT NULL CHECK (kind IN ('thread', 'message')),
+  source_id TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (kind, source_id)
+);
+
+CREATE TABLE document_history (
+  file_id TEXT PRIMARY KEY REFERENCES core.files (id) ON DELETE RESTRICT,
+  added_at BIGINT NOT NULL,
+  from_client BOOLEAN NOT NULL,
+  created_at BIGINT NOT NULL
+);
+```
+
+`history_sources` names the old record behind each thread and message brought over from another portal, so the same history sent again adds nothing. `document_history` keeps the day a document reached the client, because the core tells a client only the day its file record was made.
+
 **Published view:** `thread_summary`, keyed to matter, read by another module under `views:client-portal.thread_summary:read` or by any screen with `include=client-portal.thread_summary`. The core applies the viewer's matter access through `matter_id`.
 
 **Hard deletes.** An admin purge of a trashed file that an attachment or upload row points to is refused by the RESTRICT key, and the core names this module (PRD 9.9). That's intended: a document sent to a client stays on record.
@@ -538,6 +558,12 @@ Synthetic fixtures: Ann Admin (admin), Avery Attorney (attorney, responsible on 
 - MOD-POR-30: With lawpay-docuseal absent, or its scopes declined, no Pay, deposit or Sign control renders and every page loads.
 - MOD-POR-31: With a provider publishing `invoice_payability` true for invoice I1, Pay on I1 opens `/portal/lawpay-docuseal/pay?purpose=invoice_pay&invoice_id=I1&return_to=...`; with `payable` false, there's no Pay.
 - MOD-POR-32: A `signature_requests` row with Casey as signer and `awaiting_client` shows Sign; a row with Jordan as signer on the same shared file shows nothing to Casey.
+
+**History from an old portal**
+
+- MOD-POR-36: An admin sends an old conversation to `POST /api/history`. Casey sees it with its real dates in the firm's time zone, each author's name, its read marks and its attachments, and an unread firm message counts as unread. Nobody is emailed or notified, nothing goes on the timeline and no file's sharing changes. Sending it again adds nothing; a later message in the same conversation is added.
+- MOD-POR-37: It is refused, and writes nothing, for Sam and Casey; for a contact who isn't a client on the matter or has no portal sign-in; for a staff message with no firm user; for a time later than now; and for a document on another matter.
+- MOD-POR-38: Casey's documents show the day each one reached them, newest first, and "Uploaded by you" on their own, which are never marked new. A document Casey opened in the old portal isn't new.
 
 **Install and data**
 

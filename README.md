@@ -5,7 +5,7 @@ A client signs in at the same Togavsu sign-in page your staff use and sees only 
 ## The client's five tabs
 
 - **Dashboard**: new documents, unread messages, the balance due on sent invoices, their own trust balance with any replenishment request, and their next appointment. Admins can add welcome text.
-- **Documents**: files staff shared with the client. A client downloads one at a time, or all of them as a zip with **Download all**, and uploads files to a matter.
+- **Documents**: files staff shared with the client, newest first, each with its date and whether the firm or the client sent it. A client downloads one at a time, or all of them as a zip with **Download all**, and uploads files to a matter.
 - **Invoices**: only sent, viewed, and paid invoices. Opening one marks it viewed.
 - **Messages**: conversations with the firm, one matter each.
 - **Account**: contact details, trust activity, and a link to change the password. Togavsu keeps the history of every contact change.
@@ -73,6 +73,10 @@ A client who can see a matter they aren't a party on, or another client's files,
 - A client message or upload sends the matter team a notification.
 - "Read" shows under your message once the client opens the conversation.
 - **Retract** pulls back your own message; the client sees "Message removed" in its place.
+
+### Bring over messages from an old portal
+
+An admin can bring over what clients had in the portal the firm used before, through `importHistory` in the module's API (`POST /api/history`): each conversation with its real dates, authors, read marks and attachments, and the day each shared document reached the client. Give each client portal access first, because a message belongs to a person's sign-in. Nobody is emailed or notified, no document's sharing changes, and the same history sent twice adds nothing.
 
 Sent messages can't be edited; staff can't remove a client's message either.
 

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/CharitonMedia/togavsu-client-portal/internal/coreapi"
 )
@@ -157,6 +158,7 @@ type FirmProfile struct {
 	Phone        string         `json:"phone"`
 	Email        string         `json:"email"`
 	Website      string         `json:"website"`
+	TimeZone     string         `json:"time_zone"`
 	ClientPortal map[string]any `json:"client_portal"`
 }
 
@@ -317,11 +319,49 @@ func (s *Server) files(ctx context.Context, v *viewer, matter string) ([]File, e
 }
 
 func (s *Server) firm(ctx context.Context, v *viewer) FirmProfile {
+	if v.firm != nil {
+		return *v.firm
+	}
 	var f FirmProfile
 	if err := s.api.Get(ctx, v.Token, "/api/v1/firm-profile", &f); err != nil {
 		return FirmProfile{Name: "Your law firm"}
 	}
+	v.firm = &f
 	return f
+}
+
+// Zone is the firm's time zone, or UTC when the core names none this module knows.
+func (f FirmProfile) Zone() *time.Location {
+	loc, err := time.LoadLocation(f.TimeZone)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
+// Day is a date as the portal shows it, in the firm's zone.
+func (f FirmProfile) Day(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.In(f.Zone()).Format("Jan 2, 2006")
+}
+
+// Moment is a date and time as the portal shows it, in the firm's zone.
+func (f FirmProfile) Moment(t time.Time) string {
+	return t.In(f.Zone()).Format("Jan 2, 2006 3:04 PM MST")
+}
+
+// AppointmentTime is when an appointment is, in words. An all-day one has no hour.
+func (f FirmProfile) AppointmentTime(a Appointment) string {
+	t, err := time.Parse(time.RFC3339, a.Start)
+	if err != nil {
+		return a.Start
+	}
+	if a.AllDay {
+		return t.In(f.Zone()).Format("Monday, January 2, 2006")
+	}
+	return t.In(f.Zone()).Format("Monday, January 2, 2006 at 3:04 PM MST")
 }
 
 // staffNames labels staff authors (CORE-19). Only ids from threads the viewer passed

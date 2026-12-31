@@ -77,6 +77,23 @@ var Endpoints = []endpoint{
 	{Method: "get", Path: "/api/widget", ID: "unreadWidget", Who: "staff",
 		Summary: "The dashboard widget: the unread client message count and the first conversations with unread messages.",
 		Query:   []param{qMatter}},
+	{Method: "post", Path: "/api/history", ID: "importHistory", Who: "admin",
+		Summary: "Bring over what clients had in the portal the firm used before: conversations with their real dates, authors and read marks, and the day each shared document reached the client. Nobody is emailed or notified, and no document's sharing changes. A record whose source_id is already here is skipped. The answer counts what was added.",
+		Body: map[string]any{
+			"threads": map[string]any{"type": "array", "description": "Old conversations.", "items": map[string]any{"type": "object", "required": []string{"source_id", "matter_id", "contact_id", "created_at", "messages"}, "properties": map[string]any{
+				"source_id": str("The conversation's id in the old portal."), "matter_id": str("The matter."),
+				"contact_id": str("The client. They need a portal sign-in first."), "subject": str("Subject, up to 200 characters."),
+				"status": strEnum("Left out, active.", "active", "archived", "closed"), "created_at": str("When it began, RFC 3339."),
+				"messages": map[string]any{"type": "array", "items": map[string]any{"type": "object", "required": []string{"source_id", "author", "body", "created_at"}, "properties": map[string]any{
+					"source_id": str("The message's id in the old portal."), "author": strEnum("Who wrote it.", "client", "staff"),
+					"author_user_id": str("The firm user who wrote a staff message."), "body": str("The message."), "created_at": str("When it was sent, RFC 3339."),
+					"read_at": str("When the other side read it, RFC 3339. Left out, it is unread."), "file_ids": idList("Documents on the matter that were attached.")}}}}}},
+			"documents": map[string]any{"type": "array", "description": "Documents already on a matter.", "items": map[string]any{"type": "object", "required": []string{"file_id", "added_at"}, "properties": map[string]any{
+				"file_id": str("The document."), "added_at": str("When it reached the client, RFC 3339."),
+				"from_client": map[string]any{"type": "boolean", "description": "The client sent it."},
+				"viewed_by": map[string]any{"type": "array", "description": "Clients who have opened it.", "items": map[string]any{"type": "object", "properties": map[string]any{
+					"contact_id": str("The client."), "at": str("When they first opened it, RFC 3339.")}}}}}}},
+		More: map[string]string{"403": "Only an admin can bring over portal history.", "409": "A source_id was already brought over for another client or matter."}},
 	{Method: "get", Path: "/api/thread-options", ID: "newThreadOptions", Who: "staff",
 		Summary: "What the new message form offers. Without matter_id, the open matters to choose from; with it, the matter's client contacts and the documents that can be attached.",
 		Query:   []param{{Name: "matter_id", Desc: "The matter the message is about."}}},

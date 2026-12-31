@@ -30,7 +30,7 @@ const staffTemplates = `
 </section>{{end}}{{end}}
 
 {{define "thread.messages"}}<ol class="messages">{{range .Body.Messages}}<li class="msg {{.AuthorKind}}" id="msg-{{.ID}}">
-  <div class="meta"><strong>{{.AuthorName}}</strong> <time>{{when .CreatedAt}}</time>{{if .ReadAt}} <span class="read">Read</span>{{end}}</div>
+  <div class="meta"><strong>{{.AuthorName}}</strong> <time>{{.When}}</time>{{if .ReadAt}} <span class="read">Read</span>{{end}}</div>
   {{if .Removed}}<p class="removed">Message removed</p>{{else}}<p class="body">{{.Body}}</p>
   {{if .Attachments}}<ul class="attachments">{{range .Attachments}}<li data-file="{{.FileID}}">{{.Name}}</li>{{end}}</ul>{{end}}
   {{if and (eq .AuthorKind "staff") (eq .AuthorUserID $.V.UserID)}}<form method="post" action="{{link $.V (print "/staff/messages/" .ID "/retract")}}" hx-post="{{link $.V (print "/staff/messages/" .ID "/retract")}}" hx-target="body"><button>Retract</button></form>{{end}}{{end}}

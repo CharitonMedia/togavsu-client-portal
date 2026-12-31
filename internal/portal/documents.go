@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 )
 
 // --- the client's matters and the active matter ---
@@ -101,13 +102,22 @@ func (s *Server) apiActiveMatter(w http.ResponseWriter, r *http.Request, v *view
 // Document is a shared document as the client sees it.
 type Document struct {
 	File
-	New        bool
+	New bool
+	// Added is when the document reached the client: the day kept with brought-over
+	// history, else the day the core made the file.
+	Added time.Time
+	// FromClient is a document the client sent.
+	FromClient bool
 	Signatures []SignatureRequest
 }
 
+// clientUpload is the core's source for a file a client uploaded.
+const clientUpload = "client_upload"
+
 // documents lists the files the core shows the client on the matter, keeping only
-// shared, live ones, newest first, each marked new until viewed. The core's Share with
-// Client switch is the one control: attorney_only never hides a shared file here.
+// shared, live ones, newest first, each marked new until viewed. A document the client
+// sent is never new to them. The core's Share with Client switch is the one control:
+// attorney_only never hides a shared file here.
 func (s *Server) documents(ctx context.Context, v *viewer, matter string) ([]Document, error) {
 	fs, err := s.files(ctx, v, matter)
 	if err != nil {
@@ -117,14 +127,24 @@ func (s *Server) documents(ctx context.Context, v *viewer, matter string) ([]Doc
 	if err != nil {
 		return nil, err
 	}
+	past, err := s.documentHistory(ctx, fs)
+	if err != nil {
+		return nil, err
+	}
 	var out []Document
 	for _, f := range fs {
 		if !f.SharedWithClient || f.TrashedAt != nil || !f.OnMatter(matter) {
 			continue
 		}
-		out = append(out, Document{File: f, New: !viewed[f.ID]})
+		d := Document{File: f, FromClient: f.Source == clientUpload}
+		d.Added, _ = time.Parse(time.RFC3339, f.CreatedAt)
+		if p, ok := past[f.ID]; ok {
+			d.Added, d.FromClient = p.added, p.fromClient
+		}
+		d.New = !viewed[f.ID] && !d.FromClient
+		out = append(out, d)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt > out[j].CreatedAt })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Added.After(out[j].Added) })
 	return out, nil
 }
 

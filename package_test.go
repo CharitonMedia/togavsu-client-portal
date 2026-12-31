@@ -34,7 +34,7 @@ func TestPackageFiles(t *testing.T) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	want := []string{"migrations/0001_messages.sql", "migrations/0002_portal_state.sql", "pending.yaml", "togavsu-module.yaml"}
+	want := []string{"migrations/0001_messages.sql", "migrations/0002_portal_state.sql", "migrations/0003_history.sql", "pending.yaml", "togavsu-module.yaml"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("package files = %v, want %v", names, want)
 	}
@@ -102,7 +102,7 @@ func TestBuildSignsWhatThePinnedCoreInstalls(t *testing.T) {
 	if refs := modulekit.CheckAll(files); len(refs) != 0 {
 		t.Fatalf("the signed package's files are refused: %v", refs)
 	}
-	if _, ms, err := modulekit.Check(files); err != nil || len(ms) != 2 {
+	if _, ms, err := modulekit.Check(files); err != nil || len(ms) != 3 {
 		t.Fatalf("Check on the signed files: %d migrations, %v", len(ms), err)
 	}
 }
@@ -170,7 +170,7 @@ func TestBuildSignsAPackageTheCoreVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.ModuleID != clientportal.ID || v.Version != "1.0.6" || v.Signer.KeyID != modulekit.KeyID(pub) || len(ms) != 2 {
+	if v.ModuleID != clientportal.ID || v.Version != "1.0.6" || v.Signer.KeyID != modulekit.KeyID(pub) || len(ms) != 3 {
 		t.Fatalf("verified %s %s by %s with %d migrations", v.ModuleID, v.Version, v.Signer.KeyID, len(ms))
 	}
 
