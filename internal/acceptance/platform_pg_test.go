@@ -266,8 +266,8 @@ func TestPlatform(t *testing.T) {
 		if err != nil || schema != "mod_client_portal" || owner != dep.Secrets["togavsu_db_role"] {
 			t.Fatalf("message_threads is in %q owned by %q (%v)", schema, owner, err)
 		}
-		if n := e.c.Count(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'mod_client_portal'`); n != 9 { // eight tables and the thread_summary view
-			t.Errorf("%d relations in mod_client_portal, want 9", n)
+		if n := e.c.Count(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'mod_client_portal'`); n != 11 { // ten tables and the thread_summary view
+			t.Errorf("%d relations in mod_client_portal, want 11", n)
 		}
 		for _, tbl := range []string{"contacts", "files", "matters", "users"} {
 			var id string

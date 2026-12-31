@@ -176,8 +176,8 @@ func TestPlatform(t *testing.T) {
 			t.Fatalf("message_threads is in %q owned by %q (%v)", schema, owner, err)
 		}
 		tables := e.dbCount(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = $1`, dbtest.Schema)
-		if tables != 9 { // eight tables and the thread_summary view
-			t.Errorf("%d relations in %s, want 9", tables, dbtest.Schema)
+		if tables != 11 { // ten tables and the thread_summary view
+			t.Errorf("%d relations in %s, want 11", tables, dbtest.Schema)
 		}
 		var path string
 		if err := e.db.Module.QueryRow(`SHOW search_path`).Scan(&path); err != nil || path != dbtest.Schema {
