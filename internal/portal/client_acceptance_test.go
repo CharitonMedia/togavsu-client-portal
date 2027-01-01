@@ -63,9 +63,9 @@ func TestClientPortal(t *testing.T) {
 		has(t, docs.Body, `data-matter="`+e.m1.ID+`"`)
 		invs = e.get("/client/invoices", next)
 		has(t, invs.Body, "/portal/pay?")
-		home = e.get("/client/home", next)
-		has(t, home.Body, "/portal/pay?matter_id="+e.m1.ID)
-		has(t, e.get("/client/messages", next).Body, `name="matter_id" value="`+e.m1.ID+`"`)
+		account = e.get("/client/account", next)
+		has(t, account.Body, "/portal/pay?matter_id="+e.m1.ID)
+		has(t, e.get("/client/messages?compose=1", next).Body, `name="matter_id" value="`+e.m1.ID+`"`)
 	})
 
 	t.Run("MOD-POR-14", func(t *testing.T) {

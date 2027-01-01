@@ -32,12 +32,11 @@ func TestPreview(t *testing.T) {
 	e := newEnv(t)
 	at := "/staff/preview/" + e.cCasey
 
-	_, first := e.startThread(sam, e.m1, e.cCasey, "Your inventory", "The inventory is ready.", e.f1Shared)
-	reply := e.replyAs(casey, first.ThreadID, "Thank you.")
-	want(t, reply, http.StatusCreated)
+	first, _ := e.startThread(sam, e.m1, e.cCasey, "Your inventory", "The inventory is ready.", e.f1Shared)
+	want(t, e.replyAs(casey, first.ID, "Thank you."), http.StatusCreated)
 	e.startThread(sam, e.m1, e.cCasey, "Signing", "Can you come in Monday?")
 	e.startThread(jordan, e.m3, e.cJordan, "From Jordan", "Only for the firm.")
-	_, drews := e.startThread(drew, e.m2, e.cDrew, "From Drew", "About the deed.")
+	drews, _ := e.startThread(drew, e.m2, e.cDrew, "From Drew", "About the deed.")
 	sent := e.invoice(e.m1, "sent")
 	e.invoice(e.m4, "draft")
 	e.setUpLawPay()
@@ -91,7 +90,7 @@ func TestPreview(t *testing.T) {
 			pages = append(pages, "/client/"+p+sep+"matter_id="+m)
 		}
 	}
-	pages = append(pages, "/client/invoices?invoice_id="+sent+"&matter_id="+e.m1, "/client/messages?thread_id="+first.ThreadID+"&matter_id="+e.m1)
+	pages = append(pages, "/client/invoices?invoice_id="+sent+"&matter_id="+e.m1, "/client/messages?thread_id="+first.ID+"&matter_id="+e.m1)
 	shown := map[string]string{}
 	for _, p := range pages {
 		r := e.get(at+p, token())
@@ -117,13 +116,13 @@ func TestPreview(t *testing.T) {
 		}
 		has(t, shown["/client/home?matter_id="+e.m1], "$1,500.00", "For the appraisal.", "Event client_meeting", "You have 2 unread messages")
 		has(t, shown["/client/account?matter_id="+e.m1], "$2,100.00", "Retainer", "+$2,500.00", "-$400.00", "Filing fee", "Unpaid")
-		has(t, shown["/client/messages?thread_id="+first.ThreadID+"&matter_id="+e.m1], "The inventory is ready.", "Thank you.", "Engagement letter.pdf")
+		has(t, shown["/client/messages?thread_id="+first.ID+"&matter_id="+e.m1], "The inventory is ready.", "Thank you.", "Engagement letter.pdf")
 	})
 	before = state()
 
 	t.Run("presses do nothing", func(t *testing.T) {
 		msg := url.Values{"matter_id": {e.m1}, "body": {"From the preview"}, "subject": {"x"}}
-		for path, says := range map[string]string{"/client/messages": "nothing was sent", "/client/messages/" + first.ThreadID: "nothing was sent",
+		for path, says := range map[string]string{"/client/messages": "nothing was sent", "/client/messages/" + first.ID: "nothing was sent",
 			"/client/account": "nothing was changed", "/client/documents/archive": "zip file", "/client/stopped?what=sign-out": "still signed in as yourself"} {
 			r := e.postForm(at+path, token(), msg)
 			want(t, r, http.StatusOK)
@@ -147,7 +146,7 @@ func TestPreview(t *testing.T) {
 
 	t.Run("keeps to the client's records", func(t *testing.T) {
 		for _, p := range []string{at + "/client/documents/" + e.f1Plain + "/view", at + "/client/documents/" + e.f2 + "/view", at + "/client/home?matter_id=" + e.m2,
-			at + "/client/messages?thread_id=" + drews.ThreadID, "/staff/preview/" + guessedID + "/client/home", "/staff/preview/nobody/client/home"} {
+			at + "/client/messages?thread_id=" + drews.ID, "/staff/preview/" + guessedID + "/client/home", "/staff/preview/nobody/client/home"} {
 			if r := e.get(p, token()); r.Code != http.StatusNotFound {
 				t.Errorf("%s = %d, want 404", p, r.Code)
 			}
@@ -201,7 +200,7 @@ func TestClientMessageAlwaysTellsSomeone(t *testing.T) {
 	}
 	e.c.Admin.Must(http.StatusOK, "PATCH", "/api/v1/matters/"+e.m2, map[string]any{"responsible_attorney_user_id": nil, "assigned_staff_user_ids": []string{}})
 	before := n(e.c.Admin.ID)
-	_, msg := e.startThread(drew, e.m2, e.cDrew, "Anyone there?", "I have a question.")
+	th, msg := e.startThread(drew, e.m2, e.cDrew, "Anyone there?", "I have a question.")
 	if s, d := told(msg.ID); s != "sent" || d != "admins notified" {
 		t.Errorf("a message on a matter with nobody on it: %s, %s", s, d)
 	}
@@ -209,9 +208,9 @@ func TestClientMessageAlwaysTellsSomeone(t *testing.T) {
 		t.Error("the admin wasn't told")
 	}
 	// A reply can be only a document.
-	r := e.replyAs(drew, msg.ThreadID, "", e.f2)
+	r := e.replyAs(drew, th.ID, "", e.f2)
 	want(t, r, http.StatusCreated)
-	want(t, e.replyAs(drew, msg.ThreadID, " "), http.StatusBadRequest)
-	page := e.get("/client/messages?thread_id="+msg.ThreadID, e.tok(drew))
+	want(t, e.replyAs(drew, th.ID, " "), http.StatusBadRequest)
+	page := e.get("/client/messages?thread_id="+th.ID, e.tok(drew))
 	has(t, page.Body, "/download?disposition=attachment", "Drew deed.pdf", "Sent")
 }

@@ -42,7 +42,7 @@ func TestClientPortal(t *testing.T) {
 		}
 		next := e.tok(casey) // the next sign-in
 		has(t, e.get("/client/documents", next).Body, `data-matter="`+e.m1+`"`)
-		has(t, e.get("/client/messages", next).Body, `name="matter_id" value="`+e.m1+`"`)
+		has(t, e.get("/client/messages?compose=1", next).Body, `name="matter_id" value="`+e.m1+`"`)
 	})
 
 	t.Run("MOD-POR-14", func(t *testing.T) {
