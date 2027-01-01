@@ -38,7 +38,7 @@ const clientTemplates = `
 
 {{define "deposit-asks"}}{{range .Body.Replenishments}}<div class="ask" data-replenishment="{{.ID}}">{{icon "alert"}}<div><p class="ask-title">Trust replenishment requested</p>
   <p>The firm has requested a {{money .AmountCents}} trust deposit to continue work on your matter.{{with $.Firm.DayOf .CreatedAt}} Sent {{.}}.{{end}}{{if .Message}} {{.Message}}{{end}}</p></div>
-  {{if $.Body.DepositOK}}{{if $.Choice.Active}}<a class="button"{{top $.V}} href="{{deposit $.V $.Choice.Active.ID .ID}}">Deposit to trust{{icon "arrow"}}</a>{{end}}{{end}}</div>{{end}}{{end}}
+  {{if $.Body.DepositOK}}<a class="button"{{top $.V}} href="{{deposit $.V .MatterID .ID}}">Deposit to trust{{icon "arrow"}}</a>{{end}}</div>{{end}}{{end}}
 
 {{define "home"}}{{template "client-top" .}}
 <h1 class="hello">{{.Body.Greeting}}</h1>
@@ -190,7 +190,7 @@ const clientTemplates = `
   <dt>Address</dt><dd>{{with .Body.Contact.MailingAddress}}{{if .Line1}}{{.Line1}}{{if .Line2}}, {{.Line2}}{{end}}<br>{{.City}}{{if .Region}}, {{.Region}}{{end}} {{.PostalCode}}{{else}}Not on file{{end}}{{end}}</dd></dl>{{end}}
 <div class="heading part"><h2>Invoices</h2><p>{{with .Choice.Active}}{{.Title}}{{end}}</p></div>
 {{template "invoice-rows" .}}
-<div class="heading part"><h2>Trust account</h2>{{if .Body.DepositOK}}{{if .Choice.Active}}<a class="outline small"{{top .V}} href="{{deposit .V .Choice.Active.ID ""}}">{{icon "plus"}}Deposit to trust</a>{{end}}{{end}}</div>
+<div class="heading part"><h2>Trust account</h2>{{if .Body.DepositOK}}{{if .Choice.Active}}<a class="outline small"{{top .V}} href="{{deposit .V .Choice.Active.ID ""}}">{{else}}<a class="outline small" href="{{link .V "/client/pick-matter" "next" "/client/account"}}">{{end}}{{icon "plus"}}Deposit to trust</a>{{end}}</div>
 <div class="box plain balance" data-trust="{{.Body.Trust}}"><p class="caps">Current balance</p><p class="sum">{{money .Body.Trust}}</p>{{with .Body.Updated}}<p>Last updated {{$.Firm.DayOf .}}</p>{{end}}</div>
 {{if .Body.Entries}}<div class="table ledger" role="table" aria-label="Trust account activity"><div class="row head" role="row"><span role="columnheader">Date</span><span role="columnheader">Description</span><span role="columnheader">Amount</span><span role="columnheader" class="end">Balance</span></div>
 {{range .Body.Entries}}<div class="row" role="row"><span class="day">{{$.Firm.DayOf .Date}}</span><span class="main">{{if .Description}}{{.Description}}{{else}}{{.TypeName}}{{end}}</span><span class="amount{{if lt .AmountCents 0}} out{{else}} in{{end}}">{{signedMoney .AmountCents}}</span><span class="end">{{money .Balance}}</span></div>{{end}}</div>

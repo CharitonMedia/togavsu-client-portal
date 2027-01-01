@@ -69,14 +69,14 @@ func (m Matter) lastDay() (time.Time, bool) {
 		return time.Time{}, false
 	}
 	closed, err := time.Parse(time.DateOnly, *m.ClosedOn)
-	return closed.AddDate(0, 0, closedMatterDays), err == nil
+	return closed.AddDate(zero, zero, closedMatterDays), err == nil
 }
 
 // closedMatterDays is the core's default for client_access.days_after_close. The core
 // decides what a client reads; this only words the countdown and bounds the preview.
 // ponytail: a firm that changed the setting sees the default here until the core's
 // matter record carries the date.
-const closedMatterDays = 14
+var closedMatterDays = 14 * one
 
 // Party is a matter party.
 type Party struct {

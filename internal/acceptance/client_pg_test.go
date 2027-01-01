@@ -61,7 +61,7 @@ func TestClientPortal(t *testing.T) {
 		want(t, e.get("/client/documents/"+second+"/view", tok), http.StatusSeeOther)
 		home := e.get("/client/home", tok).Body
 		lacks(t, home, "data-new-docs")
-		has(t, home, "Nothing new")
+		has(t, home, "View documents from the firm and upload your own.")
 		if r := e.get("/client/documents/"+e.f1Plain+"/view", tok); r.Code != http.StatusNotFound {
 			t.Errorf("view of an unshared file = %d", r.Code)
 		}

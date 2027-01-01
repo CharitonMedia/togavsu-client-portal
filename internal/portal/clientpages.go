@@ -36,7 +36,7 @@ func (d clientData) Ends() string {
 		return ""
 	}
 	days := one
-	for day := d.now.In(d.Firm.Zone()); day.Format(time.DateOnly) < last.Format(time.DateOnly); day = day.AddDate(0, 0, 1) {
+	for day := d.now.In(d.Firm.Zone()); day.Format(time.DateOnly) < last.Format(time.DateOnly); day = day.AddDate(zero, zero, one) {
 		days++
 	}
 	unit := " days"
@@ -49,26 +49,26 @@ func (d clientData) Ends() string {
 // Ago is how long ago something happened: "2h ago", "3d ago", then the day.
 func (d clientData) Ago(unix int64) string {
 	at := time.Unix(unix, int64(zero))
-	switch gone := d.now.Sub(at); {
-	case gone < time.Minute:
-		return "just now"
-	case gone < time.Hour:
-		return itoa(int(gone/time.Minute)) + "m ago"
-	case gone < aDay:
-		return itoa(int(gone/time.Hour)) + "h ago"
-	case gone < aWeek:
-		return itoa(int(gone/aDay)) + "d ago"
+	gone := d.now.Sub(at)
+	for _, step := range agoSteps {
+		if unit, _ := time.ParseDuration(step.unit); gone >= unit {
+			if n := int(gone / unit); n < step.most {
+				return itoa(n) + step.word
+			}
+			return d.Firm.Day(at)
+		}
 	}
-	return d.Firm.Day(at)
+	return "just now"
 }
+
+// agoSteps are the units of Ago, longest first. Past a week the day itself shows.
+var agoSteps = []struct {
+	unit, word string
+	most       int
+}{{"24h", "d ago", 7 * one}, {"1h", "h ago", 24 * one}, {"1m", "m ago", 60 * one}}
 
 // DayAt is a stored moment's day, in the firm's zone.
 func (d clientData) DayAt(unix int64) string { return d.Firm.Day(time.Unix(unix, int64(zero))) }
-
-const (
-	aDay  = 24 * time.Hour
-	aWeek = 7 * aDay
-)
 
 // HeaderStyle is the client header color from Settings > Appearance.
 func (d clientData) HeaderStyle() string { return "--header: " + d.Firm.HeaderColor() }
@@ -238,18 +238,15 @@ func (s *Server) dashboard(ctx context.Context, v *viewer, c Choice) (homeBody, 
 			}
 		}
 	}
-	if c.Active != nil {
-		b.DepositOK = s.depositsEnabled(ctx, v, c.Active.ID)
-	} else {
-		for _, m := range c.All {
-			if s.depositsEnabled(ctx, v, m.ID) {
-				b.DepositOK = true
-				break
-			}
-		}
-	}
+	b.DepositOK = s.anyDeposits(ctx, v, c)
 	b.IntakeFollowUps = s.intakeFollowUps(ctx, v, contact, c.Scope())
 	return b, nil
+}
+
+// anyDeposits reports whether the client can deposit on the chosen matter, or on any of
+// theirs when none is chosen.
+func (s *Server) anyDeposits(ctx context.Context, v *viewer, c Choice) bool {
+	return slices.ContainsFunc(c.Scope(), func(m Matter) bool { return s.depositsEnabled(ctx, v, m.ID) })
 }
 
 // --- matter picker ---
@@ -618,6 +615,7 @@ func (s *Server) accountData(ctx context.Context, v *viewer, d *clientData, edit
 	if err != nil {
 		return err
 	}
+	b.DepositOK = s.anyDeposits(ctx, v, d.Choice)
 	body := &accountPageBody{accountBody: b, Editing: editing}
 	if me, err := s.me(ctx, v); err == nil {
 		body.Name = me.Name

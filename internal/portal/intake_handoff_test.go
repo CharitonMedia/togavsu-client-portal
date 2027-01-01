@@ -13,7 +13,7 @@ import (
 //
 // The portal reads pending staff detail requests from intake's published
 // detail_requests view (optional scope views:intake.detail_requests:read), renders
-// the "Action needed: staff requested more details" alert on the Dashboard home
+// the "The firm asked for a few more details" alert on the Dashboard home
 // screen with a direct link to /portal/intake/questionnaire?matter_id=...&send_id=...,
 // and also keeps intake's navigation tab link from GET /api/v1/nav/client-context.
 // When intake is unconfigured, disabled, or the optional view permission is declined,
@@ -79,7 +79,7 @@ func TestIntakeDashboardFollowUps(t *testing.T) {
 		e.fc.Intake = fakecore.Intake{}
 		r := e.get("/client/home", e.tok(e.casey))
 		want(t, r, http.StatusOK)
-		lacks(t, r.Body, "data-intake-followups", "Action needed: staff requested more details")
+		lacks(t, r.Body, "data-intake-followups", "The firm asked for a few more details")
 
 		api := e.get("/api/dashboard", e.tok(e.casey))
 		want(t, api, http.StatusOK)
@@ -149,7 +149,7 @@ func TestIntakeDashboardFollowUps(t *testing.T) {
 		want(t, r, http.StatusOK)
 		has(t, r.Body,
 			"data-intake-followups",
-			"Action needed: staff requested more details",
+			"The firm asked for a few more details",
 			"General intake",
 			"ATLAS-307 Please confirm filing county",
 			`href="/portal/intake/questionnaire?matter_id=`+e.m1.ID+`&amp;send_id=send-m1"`,

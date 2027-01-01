@@ -593,14 +593,18 @@ func pairs(params []string) url.Values {
 	return q
 }
 
+// thousands finds where the next comma goes, from the right.
+var thousands = regexp.MustCompile(`^([0-9]+)([0-9]{3}(?:,[0-9]{3})*)$`)
+
+// money writes cents as dollars: $1,250.00.
 func money(cents int64) string {
 	sign := ""
 	if cents < int64(zero) {
 		sign, cents = "-", -cents
 	}
-	whole := fmt.Sprint(cents / 100)
-	for at := len(whole) - 3; at > zero; at -= 3 {
-		whole = whole[:at] + "," + whole[at:]
+	whole := itoa(int(cents / 100))
+	for next := thousands.ReplaceAllString(whole, "$1,$2"); next != whole; next = thousands.ReplaceAllString(whole, "$1,$2") {
+		whole = next
 	}
 	return fmt.Sprintf("%s$%s.%02d", sign, whole, cents%100)
 }

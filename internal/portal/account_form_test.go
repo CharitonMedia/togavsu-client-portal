@@ -32,7 +32,7 @@ func TestAccountPhoneForm(t *testing.T) {
 	e := newEnv(t)
 	e.fc.Lock(func() { e.fc.Firm["address"] = "123 Main Street, Washington, DC 20001, USA" })
 	tok := e.tok(e.casey)
-	page := e.get("/client/account", tok)
+	page := e.get("/client/account?edit=1", tok)
 	want(t, page, http.StatusOK)
 	sandboxHTML(t, page.Body)
 	form := page.Body[strings.Index(page.Body, `<form method="post" action="/m/client-portal/client/account`):]
