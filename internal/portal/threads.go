@@ -705,7 +705,11 @@ func (s *Server) notifyTeam(ctx context.Context, v *viewer, t Thread, msg Messag
 	if me, err := s.me(ctx, v); err == nil && me.Name != "" {
 		name = me.Name
 	}
-	told, err := s.tellFirm(ctx, map[string]any{"kind": ID + ".client_message", "title": name + " sent a portal message",
+	title := name + " sent a portal message"
+	if m, err := s.matter(ctx, v, t.MatterID); err == nil && m.Number != "" {
+		title += " on matter " + m.Number
+	}
+	told, err := s.tellFirm(ctx, map[string]any{"kind": ID + ".client_message", "title": title,
 		"link":      "/modules/" + ID + "/tabs/messages?matter_id=" + t.MatterID + "&thread_id=" + t.ID,
 		"matter_id": t.MatterID})
 	if err != nil {

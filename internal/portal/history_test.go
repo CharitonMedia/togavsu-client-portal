@@ -53,7 +53,7 @@ func TestHistory(t *testing.T) {
 		}
 		page := e.get("/client/messages?thread_id="+list.Data[0].ID+"&matter_id="+e.m1.ID, casey)
 		want(t, page, http.StatusOK)
-		has(t, page.Body, "When do we close?", "Friday at ten.", "Jul 3, 2026 8:30 PM CDT", "Jul 4, 2026 10:00 AM CDT", ">You<", ">Sam<", e.f1Shared.Name)
+		has(t, page.Body, "When do we close?", "Friday at ten.", "Jul 3, 2026, 8:30 PM", "Jul 4, 2026, 10:00 AM", ">You<", ">Sam<", e.f1Shared.Name)
 		if strings.Index(page.Body, `<p class="body">When do we close?`) > strings.Index(page.Body, `<p class="body">Friday at ten.`) {
 			t.Error("the messages are out of order")
 		}

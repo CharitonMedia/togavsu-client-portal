@@ -70,6 +70,11 @@ var agoSteps = []struct {
 // DayAt is a stored moment's day, in the firm's zone.
 func (d clientData) DayAt(unix int64) string { return d.Firm.Day(time.Unix(unix, int64(zero))) }
 
+// At is a stored moment's day and time, in the firm's zone.
+func (d clientData) At(unix int64) string {
+	return time.Unix(unix, int64(zero)).In(d.Firm.Zone()).Format("Jan 2, 2006, 3:04 PM")
+}
+
 // HeaderStyle is the client header color from Settings > Appearance.
 func (d clientData) HeaderStyle() string { return "--header: " + d.Firm.HeaderColor() }
 

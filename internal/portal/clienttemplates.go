@@ -149,8 +149,8 @@ const clientTemplates = `
     {{template "attach" .}}
     <button>Send{{icon "send"}}</button></form>
 {{else}}
-<div class="heading"><div><h1>Messages</h1>{{with .Choice.Active}}<p class="under matter">{{.Title}}</p>{{end}}</div>
-<a class="button" data-new-message href="{{if .Choice.Active}}{{link .V "/client/messages" "compose" "1" "matter_id" .Choice.Active.ID}}{{else}}{{link .V "/client/pick-matter" "next" "/client/messages?compose=1"}}{{end}}">{{icon "pencil"}}New message</a></div>
+<div class="heading"><div><h1>Messages</h1>{{if not .Body.Thread}}{{with .Choice.Active}}<p class="under matter">{{.Title}}</p>{{end}}{{end}}</div>
+{{if not .Body.Thread}}<a class="button" data-new-message href="{{if .Choice.Active}}{{link .V "/client/messages" "compose" "1" "matter_id" .Choice.Active.ID}}{{else}}{{link .V "/client/pick-matter" "next" "/client/messages?compose=1"}}{{end}}">{{icon "pencil"}}New message</a>{{end}}</div>
 {{if not .Body.Threads}}<div class="empty"><p>No messages yet.</p></div>{{else}}
 <div class="two{{if .Body.Thread}} reading{{end}}">
 <ul class="threads" aria-label="Conversations">{{range .Body.Threads}}<li data-thread="{{.ID}}"{{if $.Body.Thread}}{{if eq .ID $.Body.Thread.ID}} class="open"{{end}}{{end}}><a href="{{link $.V "/client/messages" "thread_id" .ID "matter_id" .MatterID}}"><span class="subject">{{if .Subject}}{{.Subject}}{{else}}(no subject){{end}}{{if .Unread}} <span class="dot unread" role="img" aria-label="{{.Unread}} unread"></span>{{end}}</span>
@@ -159,7 +159,7 @@ const clientTemplates = `
   <a class="back" href="{{link $.V "/client/messages"}}">{{icon "back"}}Back to threads</a>
   <div class="thread-head"><h2>{{if .Subject}}{{.Subject}}{{else}}(no subject){{end}}</h2><p>{{with $.Body.Starter}}Started by {{.}} · {{end}}{{$.DayAt .CreatedAt}}</p></div>
   <ol class="messages">{{range $.Body.Messages}}<li class="msg {{.AuthorKind}}" id="msg-{{.ID}}">
-    <p class="meta"><span class="face" aria-hidden="true">{{initials .AuthorName}}</span><strong>{{if eq .AuthorKind "client"}}You{{else}}{{first .AuthorName "Firm"}}{{end}}</strong> <time>{{.When}}</time></p>
+    <p class="meta"><span class="face" aria-hidden="true">{{initials .AuthorName}}</span><strong>{{if eq .AuthorKind "client"}}You{{else}}{{first .AuthorName "Firm"}}{{end}}</strong> <time>{{$.At .CreatedAt}}</time></p>
     {{if .Removed}}<p class="removed">Message removed</p>{{else}}{{if .Body}}<p class="body">{{.Body}}</p>{{end}}
     {{if .Attachments}}<ul class="attachments">{{range .Attachments}}<li data-file="{{.FileID}}">{{template "attachment" .}}</li>{{end}}</ul>{{end}}{{end}}
     {{if eq .AuthorKind "client"}}<p class="read">{{if .ReadAt}}Read by the firm{{else}}Sent{{end}}</p>{{end}}</li>{{end}}</ol>

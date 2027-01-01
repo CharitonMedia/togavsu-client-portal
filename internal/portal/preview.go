@@ -428,9 +428,8 @@ type previewRow struct {
 
 const previewTemplates = `
 {{define "preview-list"}}{{template "staff-top" .}}
-<h1>See what a client sees</h1>
 <p>Pick a client to open their side of the portal. Nothing you press in there is saved, sent, paid or marked as read, and the client doesn't know you looked.</p>
-<ul class="access" data-preview-list>{{range .Body}}<li data-contact="{{.ContactID}}"><a class="button" href="{{link $.V (print "/staff/preview/" .ContactID "/client/home")}}">{{.Name}}</a> {{range $i, $m := .Matters}}{{if $i}}, {{end}}<span class="matter">{{$m.Label}}</span>{{end}}</li>{{else}}<li>No client has a matter in the portal yet.</li>{{end}}</ul>
+<ul class="plain-list" data-preview-list>{{range .Body}}<li data-contact="{{.ContactID}}"><a href="{{link $.V (print "/staff/preview/" .ContactID "/client/home")}}">{{.Name}}</a> {{range $i, $m := .Matters}}{{if $i}}, {{end}}<span class="matter">{{$m.Label}}</span>{{end}}</li>{{else}}<li>No client has a matter in the portal yet.</li>{{end}}</ul>
 {{template "bottom"}}{{end}}
 `
 
