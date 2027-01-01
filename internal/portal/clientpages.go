@@ -422,6 +422,7 @@ func (s *Server) scopeInvoices(ctx context.Context, v *viewer, c Choice) ([]Invo
 		}
 		all = append(all, invs...)
 	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].IssuedOn > all[j].IssuedOn })
 	return all, nil
 }
 

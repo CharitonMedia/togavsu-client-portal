@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -311,14 +312,15 @@ func (s *Server) details(ctx context.Context, v *viewer) (MyContact, error) {
 	return c, nil
 }
 
-// previewTabs are the client tabs of the modules that come with Togavsu, each with a view
-// that shows whether the module is on: the core lists client tabs only to a client.
+// previewTabs are the client tabs of the modules that come with Togavsu, each with views
+// it publishes, which show whether the module is on: the core lists client tabs only to a
+// client.
 var previewTabs = []struct {
 	NavTab
-	view string
+	views []string
 }{
-	{NavTab{ModuleID: Intake, TabID: "questionnaire", Title: "Your questionnaire"}, "detail_requests"},
-	{NavTab{ModuleID: "discovery", TabID: "answers", Title: "Discovery questions"}, "privilege_log"},
+	{NavTab{ModuleID: Intake, TabID: "questionnaire", Title: "Your questionnaire"}, []string{"intake_summary", "detail_requests"}},
+	{NavTab{ModuleID: "discovery", TabID: "answers", Title: "Discovery questions"}, []string{"privilege_log"}},
 }
 
 // nav lists the client tabs other modules add. A failed read adds none.
@@ -335,10 +337,12 @@ func (s *Server) nav(ctx context.Context, v *viewer, matters []Matter) []NavTab 
 		if len(matters) == zero {
 			break
 		}
-		err := s.api.Get(ctx, v.Token, "/api/v1/modules/"+t.ModuleID+"/views/"+t.view+"?record_id="+url.QueryEscape(matters[0].ID), nil)
 		// A module that is off answers 404. One that is on answers, or refuses this
 		// module the view.
-		if err == nil || coreapi.StatusOf(err) == http.StatusForbidden {
+		if slices.ContainsFunc(t.views, func(view string) bool {
+			err := s.api.Get(ctx, v.Token, "/api/v1/modules/"+t.ModuleID+"/views/"+view+"?record_id="+url.QueryEscape(matters[0].ID), nil)
+			return err == nil || coreapi.StatusOf(err) == http.StatusForbidden
+		}) {
 			out = append(out, t.NavTab)
 		}
 	}

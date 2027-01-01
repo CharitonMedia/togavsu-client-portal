@@ -245,7 +245,7 @@ func cardFor(v *viewer, t NavTab) moduleCard {
 	case Intake:
 		return moduleCard{V: v, Tab: t, Title: "Questionnaire", Icon: "form", About: "Tell us about your matter, pick up where you left off, or review your answers."}
 	case "discovery":
-		return moduleCard{V: v, Tab: t, Title: "Discovery", Icon: "scale", About: "Answer your discovery requests, or review what you sent."}
+		return moduleCard{V: v, Tab: t, Title: "Discovery", Icon: "scale", About: "When the firm sends you discovery questions, you answer them here."}
 	}
 	return moduleCard{V: v, Tab: t, Title: t.Title, Icon: "file", About: "Open " + t.Title + "."}
 }
