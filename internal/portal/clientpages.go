@@ -582,10 +582,89 @@ func (s *Server) ledger(ctx context.Context, v *viewer, matters []Matter) []Trus
 	return out
 }
 
-// ledgerRow is a trust entry with the client's balance after it.
+// ledgerRow is a trust entry, its amount below zero for money out, with the client's
+// balance after it.
 type ledgerRow struct {
 	TrustEntry
 	Balance int64
+}
+
+// ledgerRows is the client's trust entries newest first, in and out told apart. When one
+// matter's entries can't be, the amounts stay as the core gave them and ok is false.
+func (s *Server) ledgerRows(ctx context.Context, v *viewer, matters []Matter, held map[string]int64) (rows []ledgerRow, ok bool) {
+	ok = true
+	for _, m := range matters {
+		entries, err := s.trustLedger(ctx, v, m.ID)
+		if err != nil {
+			continue
+		}
+		if !inAndOut(entries, held[m.ID]) {
+			ok = false
+		}
+		for _, e := range entries {
+			rows = append(rows, ledgerRow{TrustEntry: e})
+		}
+	}
+	slices.Reverse(rows)
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Date > rows[j].Date })
+	after := int64(zero)
+	for i := range slices.Backward(rows) {
+		after += rows[i].AmountCents
+		rows[i].Balance = after
+	}
+	return rows, ok
+}
+
+// inAndOut makes the money that left a matter's trust negative. The core gives a client
+// each entry's amount without saying which way it went: the type settles that, except for
+// an adjustment or a reversal, which go whichever way makes the entries add up to the
+// balance held. It reports false, and leaves the entries alone, when no one way does.
+//
+// ponytail: it tries every way the unsettled entries could go, so past a dozen on one
+// matter it gives up. Upgrade path: the core adds the direction to me/trust-ledger.
+func inAndOut(entries []TrustEntry, balance int64) bool {
+	const most = 12 * one
+	var signs []int64
+	var open []int
+	sum := int64(zero)
+	for i, e := range entries {
+		sign := int64(one)
+		switch e.Type {
+		case "withdrawal", "transfer_to_operating", "refund":
+			sign = -sign
+		case "adjustment", "reversal":
+			open = append(open, i)
+		}
+		signs = append(signs, sign)
+		sum += sign * e.AmountCents
+	}
+	if len(open) > most {
+		return false
+	}
+	found, ways := zero, zero
+	for way := range one << len(open) {
+		total := sum
+		for bit, i := range open {
+			if way>>bit&one == one {
+				total -= entries[i].AmountCents + entries[i].AmountCents
+			}
+		}
+		if total == balance {
+			found, ways = way, ways+one
+		}
+	}
+	if ways != one {
+		return false
+	}
+	for bit, i := range open {
+		if found>>bit&one == one {
+			signs[i] = -signs[i]
+		}
+	}
+	for i := range entries {
+		entries[i].AmountCents *= signs[i]
+	}
+	return true
 }
 
 // TypeName is the entry's type in words, for an entry with no description.
@@ -608,6 +687,8 @@ type accountPageBody struct {
 	Trust          int64
 	Updated        string
 	Entries        []ledgerRow
+	Signed         bool // each entry is known to be money in or money out
+	held           map[string]int64
 }
 
 func (s *Server) accountData(ctx context.Context, v *viewer, d *clientData, editing bool) error {
@@ -616,7 +697,7 @@ func (s *Server) accountData(ctx context.Context, v *viewer, d *clientData, edit
 		return err
 	}
 	b.DepositOK = s.anyDeposits(ctx, v, d.Choice)
-	body := &accountPageBody{accountBody: b, Editing: editing}
+	body := &accountPageBody{accountBody: b, Editing: editing, held: map[string]int64{}}
 	if me, err := s.me(ctx, v); err == nil {
 		body.Name = me.Name
 	}
@@ -630,6 +711,7 @@ func (s *Server) accountData(ctx context.Context, v *viewer, d *clientData, edit
 	if trust, err := s.trust(ctx, v); err == nil {
 		for _, t := range trust {
 			body.Trust += t.BalanceCents
+			body.held[t.MatterID] = t.BalanceCents
 			for _, rq := range t.ReplenishmentRequests {
 				if rq.Status == "active" && (d.Choice.Active == nil || d.Choice.Active.ID == t.MatterID) {
 					body.Replenishments = append(body.Replenishments, rq)
@@ -637,17 +719,9 @@ func (s *Server) accountData(ctx context.Context, v *viewer, d *clientData, edit
 			}
 		}
 	}
-	after := int64(zero)
-	entries := s.ledger(ctx, v, d.Choice.All)
-	for i := range entries {
-		body.Entries = append(body.Entries, ledgerRow{TrustEntry: entries[i]})
-	}
-	for i := range slices.Backward(body.Entries) {
-		after += body.Entries[i].AmountCents
-		body.Entries[i].Balance = after
-	}
-	if len(entries) > zero {
-		body.Updated = entries[0].Date
+	body.Entries, body.Signed = s.ledgerRows(ctx, v, d.Choice.All, body.held)
+	if len(body.Entries) > zero {
+		body.Updated = body.Entries[0].Date
 	}
 	d.Title, d.Body, d.Trail = "Account", body, []crumb{{Name: "Account"}}
 	return nil

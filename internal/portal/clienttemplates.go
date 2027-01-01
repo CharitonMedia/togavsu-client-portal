@@ -192,8 +192,8 @@ const clientTemplates = `
 {{template "invoice-rows" .}}
 <div class="heading part"><h2>Trust account</h2>{{if .Body.DepositOK}}{{if .Choice.Active}}<a class="outline small"{{top .V}} href="{{deposit .V .Choice.Active.ID ""}}">{{else}}<a class="outline small" href="{{link .V "/client/pick-matter" "next" "/client/account"}}">{{end}}{{icon "plus"}}Deposit to trust</a>{{end}}</div>
 <div class="box plain balance" data-trust="{{.Body.Trust}}"><p class="caps">Current balance</p><p class="sum">{{money .Body.Trust}}</p>{{with .Body.Updated}}<p>Last updated {{$.Firm.DayOf .}}</p>{{end}}</div>
-{{if .Body.Entries}}<div class="table ledger" role="table" aria-label="Trust account activity"><div class="row head" role="row"><span role="columnheader">Date</span><span role="columnheader">Description</span><span role="columnheader">Amount</span><span role="columnheader" class="end">Balance</span></div>
-{{range .Body.Entries}}<div class="row" role="row"><span class="day">{{$.Firm.DayOf .Date}}</span><span class="main">{{if .Description}}{{.Description}}{{else}}{{.TypeName}}{{end}}</span><span class="amount{{if lt .AmountCents 0}} out{{else}} in{{end}}">{{signedMoney .AmountCents}}</span><span class="end">{{money .Balance}}</span></div>{{end}}</div>
+{{if .Body.Entries}}<div class="table ledger" role="table" aria-label="Trust account activity"><div class="row head" role="row"><span role="columnheader">Date</span><span role="columnheader">Description</span><span role="columnheader">Amount</span><span role="columnheader" class="end">{{if .Body.Signed}}Balance{{end}}</span></div>
+{{range .Body.Entries}}<div class="row" role="row"><span class="day">{{$.Firm.DayOf .Date}}</span><span class="main">{{if .Description}}{{.Description}}{{else}}{{.TypeName}}{{end}}</span>{{if $.Body.Signed}}<span class="amount{{if lt .AmountCents 0}} out{{else}} in{{end}}">{{signedMoney .AmountCents}}</span><span class="end">{{money .Balance}}</span>{{else}}<span class="amount">{{money .AmountCents}}</span><span class="end"></span>{{end}}</div>{{end}}</div>
 {{else}}<p class="empty">No trust activity yet.</p>{{end}}
 {{template "client-bottom"}}{{end}}
 `

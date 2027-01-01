@@ -281,14 +281,14 @@ func TestPlatform(t *testing.T) {
 		}
 		// An update whose applied migration changed is stopped.
 		changed := e.signed(func(f map[string][]byte) {
-			f["togavsu-module.yaml"] = []byte(strings.Replace(string(f["togavsu-module.yaml"]), `version: "1.0.7"`, `version: "1.0.8"`, 1))
+			f["togavsu-module.yaml"] = []byte(strings.Replace(string(f["togavsu-module.yaml"]), `version: "1.0.8"`, `version: "1.0.9"`, 1))
 			f["migrations/0001_messages.sql"] = append(f["migrations/0001_messages.sql"], []byte("\n-- changed after it was applied\n")...)
 		})
 		r := e.c.TryUpdate(ID, changed)
 		if r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body, "migration") {
 			t.Errorf("update with a changed applied migration = %d %s", r.Code, r.Body)
 		}
-		if e.c.Last(ID).Version != "1.0.7" {
+		if e.c.Last(ID).Version != "1.0.8" {
 			t.Error("the refused update was deployed")
 		}
 	})
