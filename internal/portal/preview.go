@@ -99,7 +99,7 @@ func (s *Server) previewMatters(ctx context.Context, v *viewer) ([]Matter, error
 		if err := s.api.Get(ctx, v.Token, "/api/v1/matters/"+url.PathEscape(p.MatterID), &m); err != nil {
 			return nil, err
 		}
-		if m.shows(s.c.Now()) {
+		if m.shows(s.c.Now().In(s.firm(ctx, v).Zone())) {
 			v.matters[m.ID] = m
 			v.Preview.all = append(v.Preview.all, m)
 		}
@@ -110,13 +110,13 @@ func (s *Server) previewMatters(ctx context.Context, v *viewer) ([]Matter, error
 }
 
 // shows reports whether a client still reads the matter: any that isn't closed, and a
-// closed one through its last day.
+// closed one through its last day, in the firm's own time zone.
 func (m Matter) shows(now time.Time) bool {
 	if m.Status != "closed" {
 		return true
 	}
 	last, ok := m.lastDay()
-	return ok && now.UTC().Format(time.DateOnly) <= last.Format(time.DateOnly)
+	return ok && now.Format(time.DateOnly) <= last.Format(time.DateOnly)
 }
 
 // sortForClient is the core's order of a client's matters: newest opened first.
@@ -454,7 +454,7 @@ func (s *Server) previewListPage(w http.ResponseWriter, r *http.Request, v *view
 	}
 	shown := map[string]Matter{}
 	for _, m := range ms {
-		if m.shows(s.c.Now()) {
+		if m.shows(s.c.Now().In(s.firm(ctx, v).Zone())) {
 			shown[m.ID] = m
 		}
 	}
