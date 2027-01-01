@@ -121,11 +121,12 @@ func (s *Server) signatures(ctx context.Context, v *viewer, contact string, file
 }
 
 // payLink opens the core's pay page for a trust deposit on the invoice's own matter,
-// top level, returning to the invoice. The invoice's id lets the core fill in the balance
+// top level, returning to Account, where the deposit shows in their trust activity: the
+// invoice itself stays due until staff apply the money. The invoice's id lets the core fill in the balance
 // due and name the invoice; the link itself never carries an amount. A core that doesn't
 // know invoice_id ignores it and opens a plain deposit.
 func payLink(in Invoice) string {
-	return corePay("matter_id", in.MatterID, "invoice_id", in.ID, "return_to", portalPath(ID, "invoices", "invoice_id", in.ID))
+	return corePay("matter_id", in.MatterID, "invoice_id", in.ID, "return_to", portalPath(ID, "account"))
 }
 
 // depositLink opens the core's pay page for a trust deposit on one matter; an active

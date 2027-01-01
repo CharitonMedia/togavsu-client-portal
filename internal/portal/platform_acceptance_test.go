@@ -109,7 +109,7 @@ func TestPaymentsAndSigning(t *testing.T) {
 		// page, as in Unified; the core refuses a direct invoice payment.
 		u := links[0]
 		q := u.Query()
-		if q.Get("matter_id") != e.m1.ID || q.Get("return_to") != "/portal/client-portal/invoices?invoice_id="+e.i1.ID ||
+		if q.Get("matter_id") != e.m1.ID || q.Get("return_to") != "/portal/client-portal/account" ||
 			q.Get("invoice_id") != e.i1.ID || q.Has("purpose") || q.Has("amount_cents") {
 			t.Errorf("Pay opens %s", u)
 		}

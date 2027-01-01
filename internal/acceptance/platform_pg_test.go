@@ -186,7 +186,7 @@ func TestPaymentsAndSigning(t *testing.T) {
 			t.Fatalf("pay links %v", links)
 		}
 		q := links[0].Query()
-		if q.Get("matter_id") != e.m1 || q.Get("return_to") != "/portal/client-portal/invoices?invoice_id="+inv || q.Get("invoice_id") != inv || q.Has("purpose") || q.Has("amount_cents") {
+		if q.Get("matter_id") != e.m1 || q.Get("return_to") != "/portal/client-portal/account" || q.Get("invoice_id") != inv || q.Has("purpose") || q.Has("amount_cents") {
 			t.Errorf("Pay opens %s", links[0])
 		}
 		// Listing the invoices with Pay didn't mark the invoice viewed.
