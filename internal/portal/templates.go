@@ -23,12 +23,36 @@ var funcs = template.FuncMap{
 		b, _ := json.Marshal(map[string]string{"context": token})
 		return string(b)
 	},
-	"css":      func(s string) template.CSS { return template.CSS(s) },
-	"pay":      payLink,
-	"deposit":  depositLink,
-	"sign":     signLink,
+	"css":     func(s string) template.CSS { return template.CSS(s) },
+	"deposit": func(v *viewer, matter, ask string) string { return outside(v, depositLink(matter, ask), "pay") },
+	"sign":    func(v *viewer, request string) string { return outside(v, signLink(request), "sign") },
+	"portal": func(v *viewer, module, tab string) string {
+		what := map[string]string{Intake: "questionnaire", "discovery": "discovery"}[module]
+		return outside(v, portalPath(module, tab), what)
+	},
+	"outside":  outside,
 	"download": downloadPath,
-	"portal":   func(module, tab string) string { return portalPath(module, tab) },
+	// top opens a link over the whole portal. A preview stays inside its frame.
+	"top": func(v *viewer) template.HTMLAttr {
+		if v.Preview != nil {
+			return ""
+		}
+		return ` target="_top"`
+	},
+	"previewList": func(v *viewer) string {
+		staff := *v
+		staff.Preview = nil
+		return link(&staff, previewPath)
+	},
+	"card":        cardFor,
+	"first":       firstName,
+	"icon":        icon,
+	"initials":    initials,
+	"phone":       phoneText,
+	"signed":      signedWords,
+	"signedMoney": signedMoney,
+	// clientLook is true for the client's pages, which have their own stylesheet.
+	"clientLook": func(data any) bool { _, ok := data.(clientData); return ok },
 	// Staff layout pages (layouts.go) link the core's stylesheet for the layout controls.
 	"coreStyles":     usesCoreStyles,
 	"coreStylesheet": func() string { return modulekit.CoreStylesheet },
@@ -39,35 +63,10 @@ const layouts = `
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}}</title>
 {{if coreStyles .}}<link rel="stylesheet" href="{{coreStylesheet}}">{{end}}
-<link rel="stylesheet" href="/m/client-portal/static/portal.css">
+<link rel="stylesheet" href="/m/client-portal/static/{{if clientLook .}}client{{else}}portal{{end}}.css">
 <script src="/m/client-portal/static/htmx.min.js"></script>
 <script src="/m/client-portal/static/portal.js"></script>
 </head>{{end}}
-
-{{define "client-top"}}{{template "head" .}}
-<body class="client" data-context="{{.V.Token}}" hx-vals="{{vals .V.Token}}" style="{{css .HeaderStyle}}">
-<header class="top">
-  <div class="brand"><strong>{{.Firm.Short}}</strong> <span>{{.Firm.PortalLabel}}</span></div>
-  {{if gt (len .Choice.All) 1}}<form class="picker" method="post" action="{{link .V "/client/active-matter"}}">
-    <input type="hidden" name="next" value="{{.Path}}">
-    <label>Matter <select name="matter_id">
-      {{if not .Choice.Active}}<option value="">Choose a matter</option>{{end}}
-      {{range .Choice.All}}<option value="{{.ID}}"{{if $.Choice.Active}}{{if eq .ID $.Choice.Active.ID}} selected{{end}}{{end}}>{{.Label}}</option>{{end}}
-    </select></label><button type="submit">Go</button></form>{{end}}
-  <form method="post" action="/portal/sign-out" target="_top" class="signout"><button>Sign out</button></form>
-</header>
-<nav class="tabs">
-  <a href="{{link .V "/client/home"}}"{{if eq .Tab "home"}} aria-current="page"{{end}}>Dashboard</a>
-  <a href="{{link .V "/client/documents"}}"{{if eq .Tab "documents"}} aria-current="page"{{end}}>Documents</a>
-  <a href="{{link .V "/client/invoices"}}"{{if eq .Tab "invoices"}} aria-current="page"{{end}}>Invoices</a>
-  <a href="{{link .V "/client/messages"}}"{{if eq .Tab "messages"}} aria-current="page"{{end}}>Messages</a>
-  <a href="{{link .V "/client/account"}}"{{if eq .Tab "account"}} aria-current="page"{{end}}>Account</a>
-  {{range .Nav}}<a href="{{portal .ModuleID .TabID}}" target="_top">{{.Title}}</a>{{end}}
-</nav>
-<main id="main">
-{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
-{{end}}
 
 {{define "staff-top"}}{{template "head" .}}
 <body class="staff" data-context="{{.V.Token}}" hx-vals="{{vals .V.Token}}">
@@ -94,17 +93,9 @@ const layouts = `
 <p id="expired-signin" hidden>Your session ended. <a href="/login" target="_top">Sign in again</a>.</p>
 {{if not .Retried}}<form id="expired-resubmit" method="post" action="{{.Action}}">{{range .Fields}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}<input type="hidden" name="{{.RetriedField}}" value="1"></form>{{end}}
 </main></body></html>{{end}}
-
-{{define "thread-messages"}}<ol class="messages">
-{{range .}}<li class="msg {{.AuthorKind}}" id="msg-{{.ID}}">
-  <div class="meta"><strong>{{.AuthorName}}</strong> <time>{{.When}}</time>{{if .ReadAt}} <span class="read">Read</span>{{end}}</div>
-  {{if .Removed}}<p class="removed">Message removed</p>{{else}}<p class="body">{{.Body}}</p>
-  {{if .Attachments}}<ul class="attachments">{{range .Attachments}}<li data-file="{{.FileID}}">{{.Name}}</li>{{end}}</ul>{{end}}{{end}}
-</li>{{end}}
-</ol>{{end}}
 `
 
-var pages = template.Must(template.New("pages").Funcs(funcs).Parse(layouts + clientTemplates + staffTemplates))
+var pages = template.Must(template.New("pages").Funcs(funcs).Parse(layouts + clientTemplates + staffTemplates + previewTemplates))
 
 // render writes a page with the module's response headers.
 func render(w http.ResponseWriter, status int, name string, data any) {
@@ -122,7 +113,7 @@ func pageHeaders(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'self'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'self'; base-uri 'none'")
 }
 
 func renderMessage(w http.ResponseWriter, status int, msg string) {

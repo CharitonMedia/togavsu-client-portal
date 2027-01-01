@@ -74,63 +74,172 @@
     if (b) b.hidden = false;
   }
 
-  // Each file goes as its own request, so one bad file fails alone; every result,
-  // failures included, stays listed.
-  function uploads(form) {
-    var input = form.querySelector("input[type=file]");
+  // sendFile uploads one file as its own request, so one bad file in a batch fails alone.
+  // moved(percent) follows it; done(ok, answer) ends it. An expired token is refreshed once.
+  function sendFile(f, where, matter, moved, done, retried) {
+    var u = new URL(where, location.href);
+    u.searchParams.set("context", token());
+    u.searchParams.set("matter_id", matter);
+    u.searchParams.set("name", f.name);
+    u.searchParams.set("size", String(f.size));
+    var x = new XMLHttpRequest();
+    x.open("POST", u.pathname + u.search);
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.upload.onprogress = function (e) { if (e.lengthComputable) moved(Math.round(100 * e.loaded / e.total)); };
+    x.onerror = function () { done(false, { message: "Not uploaded. Check your connection and try again." }); };
+    x.onload = function () {
+      if (x.status === 401 && !retried) {
+        askParent(function (t) {
+          if (!t) { done(false, { message: "Sign in again to upload." }); return; }
+          setToken(t);
+          sendFile(f, where, matter, moved, done, true);
+        });
+        return;
+      }
+      var body = {};
+      try { body = JSON.parse(x.responseText); } catch (e) { /* not ours: say it failed */ }
+      done(x.status >= 200 && x.status < 300, body);
+    };
+    x.send(f);
+  }
+
+  function line(list, text, cls) {
+    var li = document.createElement("li");
+    li.className = cls;
+    li.textContent = text;
+    list.appendChild(li);
+    return li;
+  }
+
+  // The Documents page: every result, failures included, stays listed. The page reloads
+  // only when every file landed.
+  function uploadAll(form, files) {
     var list = document.getElementById("upload-results");
-    function chooseFiles() {
-      var li = document.createElement("li");
-      li.className = "failed";
-      li.textContent = "Choose at least one file to upload.";
-      list.appendChild(li);
-      input.focus();
+    if (!files.length) { line(list, "Choose at least one file to upload.", "failed"); return; }
+    if (form.getAttribute("data-busy")) return;
+    form.setAttribute("data-busy", "1");
+    list.textContent = "";
+    var failed = 0;
+    function next(i) {
+      if (i >= files.length) {
+        form.removeAttribute("data-busy");
+        if (!failed) setTimeout(function () { location.reload(); }, 800);
+        return;
+      }
+      var f = files[i], li = line(list, f.name + ": Uploading...", "");
+      sendFile(f, form.getAttribute("data-upload"), form.getAttribute("data-matter"),
+        function (p) { li.textContent = f.name + ": Uploading " + p + "%"; },
+        function (ok, body) {
+          if (!ok) failed++;
+          li.className = ok ? "ok" : "failed";
+          li.textContent = f.name + ": " + (ok ? "Uploaded" : body.message || "Not uploaded");
+          next(i + 1);
+        });
     }
-    // Required validation runs before submit for both a click and Enter.
-    input.addEventListener("invalid", function (e) {
-      e.preventDefault();
-      chooseFiles();
-    });
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      var files = Array.prototype.slice.call(input.files || []);
-      if (!files.length) { chooseFiles(); return; }
-      var landed = 0;
-      function next(i, retried) {
-        if (i >= files.length) { if (landed) setTimeout(function () { location.reload(); }, 1500); return; }
-        var f = files[i];
-        var u = new URL(form.getAttribute("data-upload"), location.href);
-        u.searchParams.set("context", token());
-        u.searchParams.set("matter_id", form.getAttribute("data-matter"));
-        u.searchParams.set("name", f.name);
-        u.searchParams.set("size", String(f.size));
-        fetch(u.pathname + u.search, { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream" } })
-          .then(function (resp) {
-            if (resp.status === 401 && !retried) {
-              askParent(function (t) { if (t) { setToken(t); next(i, true); } else { report(f, false, "Sign in again to upload."); next(i + 1); } });
-              return null;
-            }
-            return resp.json().then(function (body) {
-              if (resp.ok) { landed++; report(f, true, "Uploaded"); } else { report(f, false, body.message || "Not uploaded"); }
-              next(i + 1);
-            });
-          })
-          .catch(function () { report(f, false, "Not uploaded. Check your connection and try again."); next(i + 1); });
-      }
-      function report(f, ok, text) {
-        var li = document.createElement("li");
-        li.className = ok ? "ok" : "failed";
-        li.textContent = f.name + ": " + text;
-        list.appendChild(li);
-      }
-      next(0);
+    next(0);
+  }
+
+  function filesOf(input) { return Array.prototype.slice.call(input.files || []); }
+
+  // Files picked for a message wait beside it and upload when it is sent.
+  function picked(input) {
+    var box = input.closest(".attach"), list = box.querySelector(".chosen");
+    box.files = (box.files || []).concat(filesOf(input));
+    input.value = "";
+    drawPicked(box, list);
+  }
+
+  function drawPicked(box, list) {
+    list.textContent = "";
+    box.files.forEach(function (f, i) {
+      var li = line(list, f.name + " ", "");
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "Remove";
+      b.setAttribute("aria-label", "Remove " + f.name);
+      b.addEventListener("click", function () { box.files.splice(i, 1); drawPicked(box, list); });
+      li.appendChild(b);
     });
   }
 
+  // Before a message with picked files goes, each file uploads and its id joins the form.
+  // A file that fails stops the message, which stays on screen.
+  function sendWithFiles(form, box) {
+    var list = box.querySelector(".chosen"), input = box.querySelector("[data-attach]");
+    if (form.getAttribute("data-busy")) return;
+    form.setAttribute("data-busy", "1");
+    function next() {
+      var f = box.files[0];
+      if (!f) { form.removeAttribute("data-busy"); list.textContent = ""; form.requestSubmit(); return; }
+      var li = list.firstElementChild || line(list, "", "");
+      sendFile(f, input.getAttribute("data-upload"), input.getAttribute("data-matter"),
+        function (p) { li.textContent = f.name + ": Uploading " + p + "%"; },
+        function (ok, body) {
+          if (!ok) {
+            form.removeAttribute("data-busy");
+            drawPicked(box, list);
+            line(list, f.name + ": " + (body.message || "Not uploaded"), "failed");
+            return;
+          }
+          var id = document.createElement("input");
+          id.type = "hidden"; id.name = "file_ids"; id.value = body.id;
+          form.appendChild(id);
+          box.files.shift();
+          li.remove();
+          next();
+        });
+    }
+    next();
+  }
+
+  // These listen on the document, so they hold after HTMX swaps the page.
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (form.id === "upload-form") {
+      e.preventDefault();
+      uploadAll(form, filesOf(form.querySelector("input[type=file]")));
+      return;
+    }
+    var box = form.querySelector(".attach");
+    if (box && box.files && box.files.length) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sendWithFiles(form, box);
+    }
+  }, true);
+
+  // Required validation runs before submit for both a click and Enter.
+  document.addEventListener("invalid", function (e) {
+    var form = e.target.form;
+    if (!form || form.id !== "upload-form") return;
+    e.preventDefault();
+    uploadAll(form, []);
+    e.target.focus();
+  }, true);
+
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.hasAttribute("data-go") && t.value) { t.form.submit(); return; }
+    if (t.hasAttribute("data-attach")) { picked(t); return; }
+    if (t.type === "file" && t.form && t.form.id === "upload-form") uploadAll(t.form, filesOf(t));
+  });
+
+  ["dragover", "dragleave", "drop"].forEach(function (kind) {
+    document.addEventListener(kind, function (e) {
+      var over = e.target.closest ? e.target.closest("#upload-form .drop, .composer, .compose-new") : null;
+      if (!over || !e.dataTransfer) return;
+      e.preventDefault();
+      over.classList.toggle("over", kind === "dragover");
+      if (kind !== "drop" || !e.dataTransfer.files.length) return;
+      var files = Array.prototype.slice.call(e.dataTransfer.files), box = over.querySelector(".attach");
+      if (box) { box.files = (box.files || []).concat(files); drawPicked(box, box.querySelector(".chosen")); return; }
+      uploadAll(document.getElementById("upload-form"), files);
+    });
+  });
+
+  document.documentElement.className = "js";
   document.addEventListener("DOMContentLoaded", function () {
-    if (document.body.getAttribute("data-expired")) { expiredPage(); return; }
-    var form = document.getElementById("upload-form");
-    if (form) uploads(form);
+    if (document.body.getAttribute("data-expired")) expiredPage();
   });
 
   if (window.htmx) {

@@ -32,7 +32,7 @@ const staffTemplates = `
 {{define "thread.messages"}}<ol class="messages">{{range .Body.Messages}}<li class="msg {{.AuthorKind}}" id="msg-{{.ID}}">
   <div class="meta"><strong>{{.AuthorName}}</strong> <time>{{.When}}</time>{{if .ReadAt}} <span class="read">Read</span>{{end}}</div>
   {{if .Removed}}<p class="removed">Message removed</p>{{else}}<p class="body">{{.Body}}</p>
-  {{if .Attachments}}<ul class="attachments">{{range .Attachments}}<li data-file="{{.FileID}}">{{.Name}}</li>{{end}}</ul>{{end}}
+  {{if .Attachments}}<ul class="attachments">{{range .Attachments}}<li data-file="{{.FileID}}">{{if .Download}}<a target="_blank" rel="noopener" href="{{.Download}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</li>{{end}}</ul>{{end}}
   {{if and (eq .AuthorKind "staff") (eq .AuthorUserID $.V.UserID)}}<form method="post" action="{{link $.V (print "/staff/messages/" .ID "/retract")}}" hx-post="{{link $.V (print "/staff/messages/" .ID "/retract")}}" hx-target="body"><button>Retract</button></form>{{end}}{{end}}
 </li>{{end}}</ol>{{end}}
 
@@ -119,6 +119,7 @@ const staffTemplates = `
 <ul class="access">{{range .Body.Rows}}<li data-contact="{{.ContactID}}"><strong>{{.Name}}</strong>
   {{if .Access}}<span class="state">{{if .Access.Active}}Portal on{{else}}Portal off{{end}} · {{.Access.Email}}</span>{{else}}<span class="state">No portal access</span>{{end}}
   {{with index $.Body.Sent .ContactID}}<span class="sent" data-mail="{{.MailStatus}}">{{if eq .MailStatus "sent"}}Sent to {{.Email}}{{else}}Not sent{{end}}</span>{{end}}
+  <a class="button" target="_blank" rel="noopener" href="/modules/client-portal/tabs/client-view?contact_id={{.ContactID}}&amp;matter_id={{$.Body.Matter}}">See what they see</a>
   <form method="post" hx-target="body" action="{{link $.V (print "/staff/access/" .ContactID "/grant")}}" hx-post="{{link $.V (print "/staff/access/" .ContactID "/grant")}}"><button>Send portal access</button></form>
   {{if .Access}}<form method="post" hx-target="body" action="{{link $.V (print "/staff/access/" .ContactID "/temporary-password")}}" hx-post="{{link $.V (print "/staff/access/" .ContactID "/temporary-password")}}"><button>Temporary password</button></form>
   {{if .Access.Active}}<form method="post" hx-target="body" action="{{link $.V (print "/staff/access/" .ContactID "/deactivate")}}" hx-post="{{link $.V (print "/staff/access/" .ContactID "/deactivate")}}"><button>Turn off</button></form>
@@ -467,7 +468,7 @@ func (s *Server) accessView(w http.ResponseWriter, r *http.Request, v *viewer, s
 		s.fail(w, r, false, err)
 		return
 	}
-	body := map[string]any{"Rows": rows, "Sent": map[string]*AccessResult{}}
+	body := map[string]any{"Rows": rows, "Matter": m.ID, "Sent": map[string]*AccessResult{}}
 	note := ""
 	if res != nil {
 		switch res.Action {

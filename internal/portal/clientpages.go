@@ -7,116 +7,10 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/CharitonMedia/togavsu-client-portal/internal/coreapi"
 )
-
-const clientTemplates = `
-{{define "home"}}{{template "client-top" .}}
-<h1>Dashboard</h1>
-{{if .Body.Welcome}}<p class="welcome">{{.Body.Welcome}}</p>{{end}}
-{{range .Body.Replenishments}}<div class="banner" data-replenishment="{{.ID}}"><p>The firm asks you to add {{money .AmountCents}} to your trust account.{{if .Message}} {{.Message}}{{end}}</p>
-  {{if $.Body.DepositOK}}{{if $.Choice.Active}}<a class="button" target="_top" href="{{deposit $.Choice.Active.ID .ID}}">Make a deposit</a>{{end}}{{end}}</div>{{end}}
-{{if .Body.IntakeFollowUps}}<section class="banner" data-intake-followups aria-label="Action needed"><h2>Action needed: staff requested more details</h2><ul>{{range .Body.IntakeFollowUps}}<li data-intake-request="{{.RequestID}}" data-matter="{{.MatterID}}"{{if .SendID}} data-send="{{.SendID}}"{{end}}>{{if .FormTitle}}<strong>{{.FormTitle}}</strong>{{if .Message}}: {{end}}{{end}}{{if .Message}}{{.Message}}{{else if not .FormTitle}}Please update your intake questionnaire.{{end}} <a class="button" target="_top" aria-label="Open {{if .FormTitle}}{{.FormTitle}}{{else}}questionnaire{{end}}" href="{{.Link}}">Open questionnaire</a></li>{{end}}</ul></section>{{end}}
-<section class="cards">
-  <a class="card" href="{{link .V "/client/documents"}}"><h2>Documents</h2>{{if .Body.NewDocs}}<p><span class="dot" aria-hidden="true"></span> <span data-new-docs="{{.Body.NewDocs}}">{{.Body.NewDocs}} new</span></p>{{else}}<p>Nothing new</p>{{end}}</a>
-  <a class="card" href="{{link .V "/client/messages"}}"><h2>Messages</h2><p data-unread="{{.Body.Unread}}">{{if .Body.Unread}}{{.Body.Unread}} unread{{else}}No unread messages{{end}}</p></a>
-  <a class="card" href="{{link .V "/client/invoices"}}"><h2>Invoices</h2><p data-balance="{{.Body.BalanceDue}}">Balance due {{money .Body.BalanceDue}}</p></a>
-  <div class="card"><h2>Trust balance</h2><p data-trust="{{.Body.Trust}}">{{money .Body.Trust}}</p>
-    {{if .Body.DepositOK}}{{if .Choice.Active}}{{if not .Body.Replenishments}}<a class="button" target="_top" href="{{deposit .Choice.Active.ID ""}}">Make a deposit</a>{{end}}{{else}}<a class="button" href="{{link .V "/client/pick-matter" "next" "/client/home"}}">Make a deposit</a>{{end}}{{end}}</div>
-  <div class="card"><h2>Next appointment</h2>{{with .Body.Next}}<p data-appointment="{{.Start}}">{{.Title}}<br>{{$.Firm.AppointmentTime .}}{{if .Location}}<br>{{.Location}}{{end}}</p>{{else}}<p>None scheduled</p>{{end}}</div>
-  {{if .Body.Awaiting}}<div class="card"><h2>Waiting for your signature</h2><ul>{{range .Body.Awaiting}}<li>{{.Name}} <a class="button" aria-label="Sign {{.Name}}" target="_top" href="{{sign .RequestID}}">Sign</a></li>{{end}}</ul></div>{{end}}
-</section>
-{{template "bottom"}}{{end}}
-
-{{define "access-ended"}}{{template "head" .}}<body class="client" style="{{css .HeaderStyle}}"><main id="main">
-<h1>Your portal access has ended</h1>
-<p>Your matters with {{.Firm.Name}} are closed, so the portal no longer shows them. If you need a document or have a question, contact the office.</p>
-<p class="firm-contact">{{.Firm.Name}}{{if .Firm.Phone}}<br>Phone: <span data-phone>{{.Firm.Phone}}</span>{{end}}{{if .Firm.Email}}<br>Email: <span data-email>{{.Firm.Email}}</span>{{end}}</p>
-<form method="post" action="/portal/sign-out" target="_top"><button>Sign out</button></form>
-{{template "bottom"}}{{end}}
-
-{{define "pick"}}{{template "client-top" .}}
-<h1>Choose a matter</h1>
-<p>You have more than one matter with the firm. Choose the one this is about.</p>
-<ul class="pick" data-picker>{{range .Choice.All}}<li><form method="post" action="{{link $.V "/client/active-matter"}}"><input type="hidden" name="next" value="{{$.Body.Next}}"><input type="hidden" name="matter_id" value="{{.ID}}"><button>{{.Label}}</button></form></li>{{end}}</ul>
-{{template "bottom"}}{{end}}
-
-{{define "documents"}}{{template "client-top" .}}
-<h1>Documents</h1>
-{{if .Choice.Active}}
-<p class="matter">{{.Choice.Active.Label}}</p>
-<form id="upload-form" data-matter="{{.Choice.Active.ID}}" data-upload="{{link .V "/client/upload"}}">
-  <label>Upload documents <input type="file" name="files" multiple required aria-describedby="upload-results"></label> <button>Upload</button>
-  <ul id="upload-results" aria-live="polite"></ul>
-</form>
-{{if .Body.Docs}}<form method="post" action="{{link .V "/client/documents/archive"}}"><input type="hidden" name="matter_id" value="{{.Choice.Active.ID}}"><button data-download-all>Download all</button></form>{{end}}
-<ul class="docs">{{range .Body.Docs}}{{$name := .Name}}<li data-file="{{.ID}}">{{if .New}}<span class="dot" aria-label="New"></span> {{end}}<span class="name">{{.Name}}</span>
-  <span class="from">{{if .FromClient}}Uploaded by you{{else}}From the firm{{end}}{{with $.Firm.Day .Added}} · {{.}}{{end}}</span>
-  <a aria-label="View {{.Name}}" target="_blank" rel="noopener" href="{{link $.V (print "/client/documents/" .ID "/view")}}">View</a>
-  {{with download .File "attachment"}}<a aria-label="Download {{$name}}" target="_blank" rel="noopener" href="{{.}}">Download</a>{{end}}
-  {{range .Signatures}}<span class="sig" data-signature="{{.Status}}">{{if eq .Status "awaiting_client"}}<a class="button" aria-label="Sign {{$name}}" target="_top" href="{{sign .SigningRequestID}}">Sign</a>{{else}}{{.Status}}{{end}}</span>{{end}}
-</li>{{else}}<li>No documents yet.</li>{{end}}</ul>
-{{else}}<p>Choose a matter to see its documents and upload files.</p><a class="button" href="{{link .V "/client/pick-matter" "next" "/client/documents"}}">Choose a matter</a>{{end}}
-{{template "bottom"}}{{end}}
-
-{{define "invoices"}}{{template "client-top" .}}
-<h1>Invoices</h1>
-{{with .Body.Detail}}<section class="invoice" data-invoice="{{.Invoice.ID}}">
-  <h2>Invoice {{.Invoice.Number}}</h2>
-  <p>Issued {{.Invoice.IssuedOn}} · Total {{money .Invoice.TotalCents}} · Paid {{money .Invoice.AmountPaidCents}} · Balance due {{money .Invoice.BalanceDueCents}}</p>
-  {{if .Invoice.ClientMessage}}<p>{{.Invoice.ClientMessage}}</p>{{end}}
-  <a target="_blank" rel="noopener" href="/api/v1/invoices/{{.Invoice.ID}}/pdf">PDF</a>
-  {{if .PayHref}}<a class="button pay" {{if .Picker}}href="{{.PayHref}}"{{else}}target="_top" href="{{.PayHref}}"{{end}}>Pay</a>{{end}}
-</section>{{end}}
-<table class="invoices"><thead><tr><th>Invoice</th><th>Issued</th><th>Status</th><th>Balance due</th><th></th></tr></thead><tbody>
-{{range .Body.Rows}}<tr data-invoice="{{.Invoice.ID}}"><td><a href="{{link $.V "/client/invoices" "invoice_id" .Invoice.ID "matter_id" .Invoice.MatterID}}">{{.Invoice.Number}}</a></td><td>{{.Invoice.IssuedOn}}</td><td>{{.Invoice.Status}}</td><td>{{money .Invoice.BalanceDueCents}}</td>
-<td>{{if .PayHref}}<a class="button pay" {{if .Picker}}href="{{.PayHref}}"{{else}}target="_top" href="{{.PayHref}}"{{end}}>Pay</a>{{end}}</td></tr>
-{{else}}<tr><td colspan="5">No invoices yet.</td></tr>{{end}}</tbody></table>
-{{template "bottom"}}{{end}}
-
-{{define "client-messages"}}{{template "client-top" .}}
-<h1>Messages</h1>
-{{with .Body.Thread}}<section class="thread" data-thread="{{.ID}}">
-  <h2>{{if .Subject}}{{.Subject}}{{else}}Conversation{{end}}</h2><p class="matter">{{.MatterLabel}}</p>
-  {{template "thread-messages" $.Body.Messages}}
-  {{if eq .Status "closed"}}<p>This conversation is closed.</p>{{else}}
-  <form method="post" action="{{link $.V (print "/client/messages/" .ID)}}" hx-post="{{link $.V (print "/client/messages/" .ID)}}" hx-target="body">
-    <label>Reply<textarea name="body" required maxlength="{{$.Body.Max}}"></textarea></label>
-    {{if $.Body.Files}}<fieldset><legend>Attach documents</legend>{{range $.Body.Files}}<label><input type="checkbox" name="file_ids" value="{{.ID}}"> {{.Name}}</label>{{end}}</fieldset>{{end}}
-    <button>Send</button></form>{{end}}
-</section>{{end}}
-{{if .Choice.Active}}<details class="new"{{if not .Body.Threads}} open{{end}}><summary>New message</summary>
-  <form method="post" action="{{link .V "/client/messages"}}" hx-post="{{link .V "/client/messages"}}" hx-target="body">
-    <input type="hidden" name="matter_id" value="{{.Choice.Active.ID}}">
-    <label>Subject<input name="subject" maxlength="200"></label>
-    <label>Message<textarea name="body" required maxlength="{{.Body.Max}}"></textarea></label>
-    {{if .Body.Files}}<fieldset><legend>Attach documents</legend>{{range .Body.Files}}<label><input type="checkbox" name="file_ids" value="{{.ID}}"> {{.Name}}</label>{{end}}</fieldset>{{end}}
-    <button>Send</button></form></details>
-{{else}}<a class="button" data-new-message href="{{link .V "/client/pick-matter" "next" "/client/messages"}}">New message</a>{{end}}
-<ul class="threads">{{range .Body.Threads}}<li data-thread="{{.ID}}"><a href="{{link $.V "/client/messages" "thread_id" .ID "matter_id" .MatterID}}">{{if .Subject}}{{.Subject}}{{else}}Conversation{{end}}</a> <span class="matter">{{.MatterLabel}}</span>{{if .Unread}} <span class="unread">{{.Unread}} unread</span>{{end}}{{if eq .Status "closed"}} <span>Closed</span>{{end}}</li>{{else}}<li>No messages yet.</li>{{end}}</ul>
-{{template "bottom"}}{{end}}
-
-{{define "account"}}{{template "client-top" .}}
-<h1>Account</h1>
-<p><a target="_top" href="/portal/security">Change password</a></p>
-<form method="post" action="{{link .V "/client/account"}}" hx-post="{{link .V "/client/account"}}" hx-target="body" class="contact">
-  <h2>Your contact details</h2>
-  <label>Email<input type="email" name="email" value="{{.Body.Contact.Email}}"></label>
-  <label>Phone<input name="phone" value="{{.Body.Contact.Phone}}"></label>
-  <label>Address<input name="line1" value="{{.Body.Contact.MailingAddress.Line1}}"></label>
-  <label>Address line 2<input name="line2" value="{{.Body.Contact.MailingAddress.Line2}}"></label>
-  <label>City<input name="city" value="{{.Body.Contact.MailingAddress.City}}"></label>
-  <label>State<input name="region" value="{{.Body.Contact.MailingAddress.Region}}"></label>
-  <label>ZIP<input name="postal_code" value="{{.Body.Contact.MailingAddress.PostalCode}}"></label>
-  <label>Country<input name="country" value="{{.Body.Contact.MailingAddress.Country}}"></label>
-  <button>Save</button>
-</form>
-{{if .Body.DepositOK}}{{if .Choice.Active}}<p><a class="button" target="_top" href="{{deposit .Choice.Active.ID ""}}">Make a deposit</a></p>{{end}}{{end}}
-{{if .Body.Ledger}}<h2>Trust account activity</h2><table><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Description</th></tr></thead><tbody>
-{{range .Body.Ledger}}<tr><td>{{.Date}}</td><td>{{.Type}}</td><td>{{money .AmountCents}}</td><td>{{.Description}}</td></tr>{{end}}</tbody></table>{{end}}
-{{template "bottom"}}{{end}}
-`
 
 // clientData is what every client page draws in its header and nav.
 type clientData struct {
@@ -125,9 +19,56 @@ type clientData struct {
 	Firm             FirmProfile
 	Choice           Choice
 	Nav              []NavTab
+	Trail            []crumb
 	Error, Notice    string
 	Body             any
+	now              time.Time
 }
+
+// Ends says when a closed matter leaves the portal, in words, while it is counting down.
+func (d clientData) Ends() string {
+	m := d.Choice.Active
+	if m == nil || m.Status != "closed" {
+		return ""
+	}
+	last, ok := m.lastDay()
+	if !ok {
+		return ""
+	}
+	days := one
+	for day := d.now.In(d.Firm.Zone()); day.Format(time.DateOnly) < last.Format(time.DateOnly); day = day.AddDate(0, 0, 1) {
+		days++
+	}
+	unit := " days"
+	if days == one {
+		unit = " day"
+	}
+	return itoa(days) + unit + " (on " + last.Format("Jan 2, 2006") + ")"
+}
+
+// Ago is how long ago something happened: "2h ago", "3d ago", then the day.
+func (d clientData) Ago(unix int64) string {
+	at := time.Unix(unix, int64(zero))
+	switch gone := d.now.Sub(at); {
+	case gone < time.Minute:
+		return "just now"
+	case gone < time.Hour:
+		return itoa(int(gone/time.Minute)) + "m ago"
+	case gone < aDay:
+		return itoa(int(gone/time.Hour)) + "h ago"
+	case gone < aWeek:
+		return itoa(int(gone/aDay)) + "d ago"
+	}
+	return d.Firm.Day(at)
+}
+
+// DayAt is a stored moment's day, in the firm's zone.
+func (d clientData) DayAt(unix int64) string { return d.Firm.Day(time.Unix(unix, int64(zero))) }
+
+const (
+	aDay  = 24 * time.Hour
+	aWeek = 7 * aDay
+)
 
 // HeaderStyle is the client header color from Settings > Appearance.
 func (d clientData) HeaderStyle() string { return "--header: " + d.Firm.HeaderColor() }
@@ -139,18 +80,13 @@ func (s *Server) clientBase(ctx context.Context, v *viewer, tab, path, named str
 	if err != nil {
 		return clientData{}, false, err
 	}
-	d := clientData{Title: "Client Portal", Tab: tab, Path: path, V: v, Firm: s.firm(ctx, v), Choice: c}
+	d := clientData{Title: "Client Portal", Tab: tab, Path: path, V: v, Firm: s.firm(ctx, v), Choice: c, now: s.c.Now()}
 	if len(c.All) == 0 {
 		return d, true, nil
 	}
-	var nav []NavTab
-	if err := s.api.Get(ctx, v.Token, "/api/v1/nav/client-context", &struct {
-		Data *[]NavTab `json:"data"`
-	}{&nav}); err == nil {
-		for _, t := range nav {
-			if t.ModuleID != ID {
-				d.Nav = append(d.Nav, t)
-			}
+	for _, t := range s.nav(ctx, v, c.All) {
+		if t.ModuleID != ID {
+			d.Nav = append(d.Nav, t)
 		}
 	}
 	return d, false, nil
@@ -183,7 +119,7 @@ func (s *Server) clientView(w http.ResponseWriter, r *http.Request, v *viewer, t
 }
 
 func (s *Server) accessEndedPage(w http.ResponseWriter, r *http.Request, v *viewer) {
-	d := clientData{Title: "Client Portal", V: v, Firm: s.firm(r.Context(), v)}
+	d := clientData{Title: "Client Portal", V: v, Firm: s.firm(r.Context(), v), now: s.c.Now()}
 	render(w, http.StatusOK, "access-ended", d)
 }
 
@@ -197,6 +133,7 @@ type awaiting struct {
 
 // homeBody is the dashboard. The JSON names are what GET /api/dashboard answers.
 type homeBody struct {
+	Greeting        string           `json:"-"`
 	Welcome         string           `json:"welcome_text"`
 	NewDocs         int              `json:"new_documents"`
 	Unread          int              `json:"unread_messages"`
@@ -214,6 +151,9 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request, v *viewer) {
 		b, err := s.dashboard(r.Context(), v, d.Choice)
 		if err != nil {
 			return err
+		}
+		if me, err := s.me(r.Context(), v); err == nil {
+			b.Greeting = greeting(me.Name, s.c.Now().In(d.Firm.Zone()))
 		}
 		d.Title, d.Body = "Dashboard", b
 		return nil
@@ -275,11 +215,8 @@ func (s *Server) dashboard(ctx context.Context, v *viewer, c Choice) (homeBody, 
 			b.Unread += t.Unread
 		}
 	}
-	var trust struct {
-		Data []TrustMatter `json:"data"`
-	}
-	if err := s.api.Get(ctx, v.Token, "/api/v1/me/trust", &trust); err == nil {
-		for _, t := range trust.Data {
+	if trust, err := s.trust(ctx, v); err == nil {
+		for _, t := range trust {
 			if !scope[t.MatterID] {
 				continue
 			}
@@ -291,12 +228,9 @@ func (s *Server) dashboard(ctx context.Context, v *viewer, c Choice) (homeBody, 
 			}
 		}
 	}
-	var appts struct {
-		Data []Appointment `json:"data"`
-	}
-	if err := s.api.Get(ctx, v.Token, "/api/v1/me/appointments", &appts); err == nil {
-		sort.SliceStable(appts.Data, func(i, j int) bool { return appts.Data[i].Start < appts.Data[j].Start })
-		for _, a := range appts.Data {
+	if appts, err := s.appointments(ctx, v); err == nil {
+		sort.SliceStable(appts, func(i, j int) bool { return appts[i].Start < appts[j].Start })
+		for _, a := range appts {
 			if scope[a.MatterID] {
 				a := a
 				b.Next = &a
@@ -355,7 +289,7 @@ func (s *Server) pickMatterPost(w http.ResponseWriter, r *http.Request, v *viewe
 
 func (s *Server) documentsPage(w http.ResponseWriter, r *http.Request, v *viewer) {
 	s.clientView(w, r, v, "documents", "documents", http.StatusOK, "", "", func(d *clientData) error {
-		d.Title = "Documents"
+		d.Title, d.Trail = "Documents", []crumb{{Name: "Documents"}}
 		body := map[string]any{}
 		if d.Choice.Active != nil {
 			docs, err := s.signedDocuments(r.Context(), v, d.Choice.Active.ID)
@@ -422,6 +356,7 @@ func (s *Server) invoicesPage(w http.ResponseWriter, r *http.Request, v *viewer)
 	s.clientView(w, r, v, "invoices", "invoices", http.StatusOK, "", "", func(d *clientData) error {
 		ctx := r.Context()
 		d.Title = "Invoices"
+		d.Trail = []crumb{{"Account", "/client/account"}, {Name: "Invoices"}}
 		all, err := s.scopeInvoices(ctx, v, d.Choice)
 		if err != nil {
 			return err
@@ -439,17 +374,7 @@ func (s *Server) invoicesPage(w http.ResponseWriter, r *http.Request, v *viewer)
 				}
 			}
 		}
-		row := func(in Invoice) invoiceRow {
-			rw := invoiceRow{Invoice: in}
-			if invoicePayable(in) && s.depositsEnabled(ctx, v, in.MatterID) {
-				if d.Choice.Active == nil {
-					rw.PayHref, rw.Picker = link(v, "/client/pick-matter", "next", "/client/invoices"), true
-				} else {
-					rw.PayHref = payLink(in)
-				}
-			}
-			return rw
-		}
+		row := func(in Invoice) invoiceRow { return s.invoiceRow(ctx, v, d.Choice, in) }
 		body := map[string]any{}
 		var rows []invoiceRow
 		for _, in := range all {
@@ -459,10 +384,34 @@ func (s *Server) invoicesPage(w http.ResponseWriter, r *http.Request, v *viewer)
 		if detail != nil {
 			rw := row(*detail)
 			body["Detail"] = &rw
+			d.Trail = []crumb{{"Account", "/client/account"}, {Name: "Invoice #" + detail.Number}}
+			if m, ok := d.Choice.has(detail.MatterID); ok {
+				body["Matter"] = &m
+			}
+			if trust, err := s.trust(ctx, v); err == nil {
+				sum := int64(zero)
+				for _, t := range trust {
+					sum += t.BalanceCents
+				}
+				body["Trust"], body["HasTrust"] = sum, true
+			}
 		}
 		d.Body = body
 		return nil
 	})
+}
+
+// invoiceRow is an invoice with the client's way to pay on it, when there is one.
+func (s *Server) invoiceRow(ctx context.Context, v *viewer, c Choice, in Invoice) invoiceRow {
+	rw := invoiceRow{Invoice: in}
+	if invoicePayable(in) && s.depositsEnabled(ctx, v, in.MatterID) {
+		if c.Active == nil {
+			rw.PayHref, rw.Picker = link(v, "/client/pick-matter", "next", "/client/invoices"), true
+		} else {
+			rw.PayHref = outside(v, payLink(in), "pay")
+		}
+	}
+	return rw
 }
 
 // scopeInvoices lists the client's invoices on the active matter, or on every readable
@@ -500,42 +449,61 @@ func (s *Server) openInvoice(ctx context.Context, v *viewer, c Choice, id string
 
 // --- messages ---
 
-func (s *Server) clientMessagesData(ctx context.Context, v *viewer, d *clientData, threadID string) error {
+// clientMessagesData fills the Messages page: the conversation list with threadID open,
+// or the new message form.
+func (s *Server) clientMessagesData(ctx context.Context, v *viewer, d *clientData, threadID string, compose bool) error {
 	set, err := s.settings(ctx)
 	if err != nil {
 		return err
 	}
-	body := map[string]any{"Max": set.MessageMaxChars}
+	body := map[string]any{"Max": set.MessageMaxChars, "Compose": compose && d.Choice.Active != nil}
+	d.Title, d.Body, d.Trail = "Messages", body, []crumb{{Name: "Messages"}}
+	files := func(matter string) error {
+		docs, err := s.documents(ctx, v, matter)
+		body["Files"], body["For"] = docs, matter
+		return err
+	}
+	if compose && d.Choice.Active != nil {
+		d.Trail = []crumb{{"Messages", "/client/messages"}, {Name: "New message"}}
+		return files(d.Choice.Active.ID)
+	}
 	ts, err := s.listThreads(ctx, v, ThreadFilter{})
 	if err != nil {
 		return err
 	}
-	body["Threads"] = ts
+	if d.Choice.Active != nil {
+		ts = slices.DeleteFunc(ts, func(t Thread) bool { return t.MatterID != d.Choice.Active.ID && t.ID != threadID })
+	}
 	if threadID != "" {
 		t, ms, err := s.openThread(ctx, v, threadID)
 		if err != nil {
 			return err
 		}
+		for i := range ts {
+			if ts[i].ID == t.ID && v.Preview == nil {
+				ts[i].Unread = zero
+			}
+		}
 		body["Thread"], body["Messages"] = t, ms
-		docs, err := s.documents(ctx, v, t.MatterID)
-		if err != nil {
+		if len(ms) > zero {
+			body["Starter"] = firstName(ms[0].AuthorName, "the firm")
+		}
+		d.Trail = []crumb{{"Messages", "/client/messages"}, {Name: t.Subject}}
+		if t.Subject == "" {
+			d.Trail[one].Name = "Thread"
+		}
+		if err := files(t.MatterID); err != nil {
 			return err
 		}
-		body["Files"] = docs
-	} else if d.Choice.Active != nil {
-		docs, err := s.documents(ctx, v, d.Choice.Active.ID)
-		if err != nil {
-			return err
-		}
-		body["Files"] = docs
 	}
-	d.Title, d.Body = "Messages", body
-	return nil
+	rows, err := s.glimpses(ctx, v, ts)
+	body["Threads"] = rows
+	return err
 }
 
 func (s *Server) clientMessagesPage(w http.ResponseWriter, r *http.Request, v *viewer) {
 	s.clientView(w, r, v, "messages", "client-messages", http.StatusOK, "", "", func(d *clientData) error {
-		return s.clientMessagesData(r.Context(), v, d, r.URL.Query().Get("thread_id"))
+		return s.clientMessagesData(r.Context(), v, d, r.URL.Query().Get("thread_id"), r.URL.Query().Get("compose") != "")
 	})
 }
 
@@ -547,7 +515,7 @@ func (s *Server) clientNewThreadPost(w http.ResponseWriter, r *http.Request, v *
 		return
 	}
 	if c.Active == nil {
-		http.Redirect(w, r, link(v, "/client/pick-matter", "next", "/client/messages"), http.StatusSeeOther)
+		http.Redirect(w, r, link(v, "/client/pick-matter", "next", "/client/messages?compose=1"), http.StatusSeeOther)
 		return
 	}
 	t, _, err := s.startThread(r.Context(), v, NewThread{MatterID: c.Active.ID, Subject: r.PostFormValue("subject"),
@@ -575,13 +543,13 @@ func (s *Server) afterClientPost(w http.ResponseWriter, r *http.Request, v *view
 		status, note, errText = e.Status, "", e.Message
 	}
 	s.clientView(w, r, v, "messages", "client-messages", status, note, errText, func(d *clientData) error {
-		return s.clientMessagesData(r.Context(), v, d, threadID)
+		return s.clientMessagesData(r.Context(), v, d, threadID, threadID == "")
 	})
 }
 
 // --- account ---
 
-// accountBody is the Account page. The JSON names are what GET /api/account answers.
+// accountBody is what GET /api/account answers.
 type accountBody struct {
 	Contact   MyContact    `json:"contact"`
 	DepositOK bool         `json:"deposits_enabled"`
@@ -591,38 +559,105 @@ type accountBody struct {
 // account reads the client's contact details and, for the active matter, whether a
 // deposit can be made and their trust ledger.
 func (s *Server) account(ctx context.Context, v *viewer, active *Matter) (*accountBody, error) {
-	var c MyContact
-	if err := s.api.Get(ctx, v.Token, "/api/v1/me/contact", &c); err != nil {
+	c, err := s.details(ctx, v)
+	if err != nil {
 		return nil, err
 	}
 	body := &accountBody{Contact: c}
 	if active != nil {
 		body.DepositOK = s.depositsEnabled(ctx, v, active.ID)
-		var ledger struct {
-			Data []TrustEntry `json:"data"`
-		}
-		if err := s.api.Get(ctx, v.Token, "/api/v1/me/trust-ledger?matter_id="+url.QueryEscape(active.ID), &ledger); err == nil {
-			// Newest first; entries of one day keep the core's posting order, last first.
-			slices.Reverse(ledger.Data)
-			sort.SliceStable(ledger.Data, func(i, j int) bool { return ledger.Data[i].Date > ledger.Data[j].Date })
-			body.Ledger = ledger.Data
-		}
+		body.Ledger = s.ledger(ctx, v, []Matter{*active})
 	}
 	return body, nil
 }
 
-func (s *Server) accountData(ctx context.Context, v *viewer, d *clientData) error {
-	body, err := s.account(ctx, v, d.Choice.Active)
+// ledger is the client's trust entries on the matters, newest first; entries of one day
+// keep the core's posting order, last first. A matter whose ledger can't be read adds none.
+func (s *Server) ledger(ctx context.Context, v *viewer, matters []Matter) []TrustEntry {
+	var out []TrustEntry
+	for _, m := range matters {
+		if rows, err := s.trustLedger(ctx, v, m.ID); err == nil {
+			out = append(out, rows...)
+		}
+	}
+	slices.Reverse(out)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Date > out[j].Date })
+	return out
+}
+
+// ledgerRow is a trust entry with the client's balance after it.
+type ledgerRow struct {
+	TrustEntry
+	Balance int64
+}
+
+// TypeName is the entry's type in words, for an entry with no description.
+func (r ledgerRow) TypeName() string {
+	words := strings.ReplaceAll(r.Type, "_", " ")
+	if words == "" {
+		return ""
+	}
+	return initial(words) + words[one:]
+}
+
+// accountPageBody is the Account page: contact details, invoices, and the client's money
+// in trust across their matters, as one account.
+type accountPageBody struct {
+	*accountBody
+	Name           string
+	Editing        bool
+	Rows           []invoiceRow
+	Replenishments []Replenishment
+	Trust          int64
+	Updated        string
+	Entries        []ledgerRow
+}
+
+func (s *Server) accountData(ctx context.Context, v *viewer, d *clientData, editing bool) error {
+	b, err := s.account(ctx, v, d.Choice.Active)
 	if err != nil {
 		return err
 	}
-	d.Title, d.Body = "Account", body
+	body := &accountPageBody{accountBody: b, Editing: editing}
+	if me, err := s.me(ctx, v); err == nil {
+		body.Name = me.Name
+	}
+	invs, err := s.scopeInvoices(ctx, v, d.Choice)
+	if err != nil {
+		return err
+	}
+	for _, in := range invs {
+		body.Rows = append(body.Rows, s.invoiceRow(ctx, v, d.Choice, in))
+	}
+	if trust, err := s.trust(ctx, v); err == nil {
+		for _, t := range trust {
+			body.Trust += t.BalanceCents
+			for _, rq := range t.ReplenishmentRequests {
+				if rq.Status == "active" && (d.Choice.Active == nil || d.Choice.Active.ID == t.MatterID) {
+					body.Replenishments = append(body.Replenishments, rq)
+				}
+			}
+		}
+	}
+	after := int64(zero)
+	entries := s.ledger(ctx, v, d.Choice.All)
+	for i := range entries {
+		body.Entries = append(body.Entries, ledgerRow{TrustEntry: entries[i]})
+	}
+	for i := range slices.Backward(body.Entries) {
+		after += body.Entries[i].AmountCents
+		body.Entries[i].Balance = after
+	}
+	if len(entries) > zero {
+		body.Updated = entries[0].Date
+	}
+	d.Title, d.Body, d.Trail = "Account", body, []crumb{{Name: "Account"}}
 	return nil
 }
 
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, v *viewer) {
 	s.clientView(w, r, v, "account", "account", http.StatusOK, "", "", func(d *clientData) error {
-		return s.accountData(r.Context(), v, d)
+		return s.accountData(r.Context(), v, d, r.URL.Query().Get("edit") != "")
 	})
 }
 
@@ -680,11 +715,11 @@ func (s *Server) accountPost(w http.ResponseWriter, r *http.Request, v *viewer) 
 		status, note, errText = http.StatusBadRequest, "", accountError(err, sent.Phone == "" && current.Phone != "")
 	}
 	s.clientView(w, r, v, "account", "account", status, note, errText, func(d *clientData) error {
-		if err := s.accountData(r.Context(), v, d); err != nil {
+		if err := s.accountData(r.Context(), v, d, errText != ""); err != nil {
 			return err
 		}
 		if errText != "" {
-			d.Body.(*accountBody).Contact = sent
+			d.Body.(*accountPageBody).Contact = sent
 		}
 		return nil
 	})

@@ -195,8 +195,10 @@ func (s *Server) openDocument(ctx context.Context, v *viewer, id string) (File, 
 	if ok, err := s.canRead(ctx, v, *f.MatterID); err != nil || !ok {
 		return File{}, errNotFound
 	}
-	if err := s.recordView(ctx, v, f.ID); err != nil {
-		return File{}, err
+	if v.Preview == nil {
+		if err := s.recordView(ctx, v, f.ID); err != nil {
+			return File{}, err
+		}
 	}
 	return f, nil
 }
