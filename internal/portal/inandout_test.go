@@ -46,9 +46,9 @@ func TestTrustInAndOut(t *testing.T) {
 
 func TestEntryWords(t *testing.T) {
 	for in, want := range map[string]string{
-		"Payment yCAfyBFDSSyNCRKrlkfRtA":                                "Online payment",
-		"Payment 1042":                                                  "Payment 1042",
-		"Initial deposit":                                               "Initial deposit",
+		"Payment yCAfyBFDSSyNCRKrlkfRtA": "Online payment",
+		"Payment 1042":                   "Payment 1042",
+		"Initial deposit":                "Initial deposit",
 		"Applied (invoice 01a2cdb1-5cd8-7b99-bb45-cc5ac98a0f72)":        "Applied",
 		"Payment for the appraisal of the house on Elm Street in March": "Payment for the appraisal of the house on Elm Street in March",
 	} {
