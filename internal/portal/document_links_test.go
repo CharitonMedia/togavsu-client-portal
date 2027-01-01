@@ -49,7 +49,7 @@ func TestDocumentLinkNames(t *testing.T) {
 
 func assertLinkName(t *testing.T, body, action, want string) {
 	t.Helper()
-	links := regexp.MustCompile(`<a\b[^>]*>`+action+`</a>`).FindAllString(body, -1)
+	links := regexp.MustCompile(`<a\b[^>]*>(?:<svg[^>]*>(?:<[^>]*>)*<span>)?`+action+`(?:</span>)?</a>`).FindAllString(body, -1)
 	for _, link := range links {
 		label := regexp.MustCompile(`aria-label="([^"]*)"`).FindStringSubmatch(link)
 		if label != nil && html.UnescapeString(label[1]) == want {

@@ -23,7 +23,7 @@ function element(attrs = {}) {
 function page(answers, message) {
   const on = {}, requests = [], timers = [];
   const list = element();
-  const input = Object.assign(element({ "data-attach": "", "data-upload": "/client/upload", "data-matter": "matter-one" }),
+  const input = Object.assign(element({ ...(message ? { "data-attach": "" } : {}), "data-upload": "/client/upload", "data-matter": "matter-one" }),
     { type: "file", files: [], focus() { this.focused = true; } });
   const box = { querySelector: q => q === ".chosen" ? list : input };
   input.closest = () => box;

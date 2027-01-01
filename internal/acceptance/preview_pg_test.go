@@ -54,7 +54,7 @@ func TestPreview(t *testing.T) {
 	}
 	for _, in := range []map[string]any{
 		{"client_id": e.cCasey, "matter_id": e.m1, "entry_type": "deposit", "amount_cents": 250000, "method": "check", "description": "Retainer"},
-		{"client_id": e.cCasey, "matter_id": e.m1, "entry_type": "withdrawal", "amount_cents": 40000, "method": "check", "description": "Filing fee"},
+		{"client_id": e.cCasey, "matter_id": e.m1, "entry_type": "withdrawal", "amount_cents": 40000, "method": "check", "check_number": "1001", "description": "Filing fee"},
 		{"client_id": e.cJordan, "matter_id": e.m3, "entry_type": "deposit", "amount_cents": 99900, "method": "check", "description": "Jordan's money"},
 	} {
 		in["trust_account_id"] = bank.Data[0].ID
