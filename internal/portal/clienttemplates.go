@@ -23,7 +23,7 @@ const clientTemplates = `
       {{if not .Choice.Active}}<option value="">Choose a matter</option>{{end}}
       {{range .Choice.All}}<option value="{{.ID}}"{{if $.Choice.Active}}{{if eq .ID $.Choice.Active.ID}} selected{{end}}{{end}}>{{.Title}}</option>{{end}}
     </select></label><button type="submit">Go</button></form>
-  {{else}}{{with .Choice.Active}}<p class="picker"><span>Matter:</span> {{.Title}}</p>{{end}}{{end}}
+  {{else}}{{with .Choice.Active}}<p class="picker"><b><span>Matter:</span> {{.Title}}</b></p>{{end}}{{end}}
   {{if .Firm.Email}}<a class="help" href="mailto:{{.Firm.Email}}?subject=Portal%20help%20request">{{icon "help"}}<span>Help</span></a>{{end}}
   <form method="post" action="{{outside .V "/portal/sign-out" "sign-out"}}"{{top .V}} class="signout"><button>{{icon "leave"}}<span>Sign out</span></button></form>
 </header>
@@ -33,6 +33,9 @@ const clientTemplates = `
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{end}}
+
+{{define "client-message"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Client Portal</title>
+<link rel="stylesheet" href="/m/client-portal/static/client.css"></head><body class="client"><div class="sheet narrow"><main><p role="alert">{{.}}</p></main></div></body></html>{{end}}
 
 {{define "client-bottom"}}</main></div></body></html>{{end}}
 

@@ -453,6 +453,10 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, api bool, err erro
 	if e.RetryAfter > int64(zero) {
 		w.Header().Set("Retry-After", fmt.Sprint(e.RetryAfter))
 	}
+	if strings.Contains(r.URL.Path, "/client/") {
+		render(w, e.Status, "client-message", e.Message)
+		return
+	}
 	renderMessage(w, e.Status, e.Message)
 }
 

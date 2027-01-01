@@ -466,7 +466,7 @@ func (f FirmProfile) AppointmentHour(a Appointment) string {
 	if err != nil || a.AllDay {
 		return ""
 	}
-	return t.In(f.Zone()).Format("3:04 PM MST")
+	return t.In(f.Zone()).Format("3:04 PM")
 }
 
 // staffNames labels staff authors (CORE-19). Only ids from threads the viewer passed
