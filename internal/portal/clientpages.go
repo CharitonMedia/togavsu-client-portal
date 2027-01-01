@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -595,6 +596,9 @@ type ledgerRow struct {
 	Balance int64
 }
 
+// recordID is the core's own id for an invoice, which it adds to an entry's description.
+var recordID = regexp.MustCompile(` \(invoice [0-9a-f]{8}-[0-9a-f-]{27}\)`)
+
 // ledgerRows is the client's trust entries newest first, in and out told apart. When one
 // matter's entries can't be, the amounts stay as the core gave them and ok is false.
 func (s *Server) ledgerRows(ctx context.Context, v *viewer, matters []Matter, held map[string]int64) (rows []ledgerRow, ok bool) {
@@ -608,6 +612,7 @@ func (s *Server) ledgerRows(ctx context.Context, v *viewer, matters []Matter, he
 			ok = false
 		}
 		for _, e := range entries {
+			e.Description = recordID.ReplaceAllString(e.Description, "")
 			rows = append(rows, ledgerRow{TrustEntry: e})
 		}
 	}

@@ -79,7 +79,7 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
 .docs-table .row { grid-template-columns: 14px 1fr 110px 110px 92px; } .invoices .row { grid-template-columns: 150px 1fr 120px 100px 130px; } .ledger .row { grid-template-columns: 110px 1fr 120px 110px; }
 .end { display: flex; justify-content: flex-end; gap: 6px; text-align: right; }
 .name { display: block; font-size: 14px; font-weight: 500; color: var(--ink); } .from { font-size: 12px; } .sig { display: block; margin-top: 4px; font-size: 12px; }
-.amount, .ledger .end, .ledger .main { color: var(--ink); } .amount, .ledger .end { font-weight: 500; font-variant-numeric: tabular-nums; } .amount.in { color: var(--good); } .amount.out { color: var(--bad); }
+.amount, .ledger .end, .ledger .main { color: var(--ink); } .amount, .ledger .end { font-weight: 500; font-variant-numeric: tabular-nums; } .ledger .head .end { font-weight: 500; color: var(--faint); } .amount.in { color: var(--good); } .amount.out { color: var(--bad); }
 .pill { display: inline-block; padding: 2px 10px; border-radius: 99px; background: var(--tint); color: var(--accent-dark); font-size: 12px; } .pill.paid { background: #f0f5ed; color: var(--good); }
 .tool + .pay { padding: 6px 12px; font-size: 12px; }
 
@@ -125,7 +125,7 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
   .heading-side, #upload-form, .ask .button { width: 100%; } .heading.part .heading-side { width: auto; } .heading-side > form:first-child:not(#upload-form), .heading-side > form button { width: 100%; }
   .table .row.head { display: none; } .head + ul > .row:first-child, .head + .row { border-top: 1px solid var(--line); } .table { border: 0; overflow: visible; } .docs { display: grid; gap: 10px; } .docs-table .row, .invoices .row, .ledger .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
   .invoices .row + .row, .ledger .row + .row { margin-top: 10px; } .docs-table .main, .docs-table .end, .invoices .end { flex: 1 1 100%; } .docs-table .row > span:first-child:empty { display: none; } .end .tool, .end .pay { flex: 1; padding: 8px 12px; } .tool span { display: inline; } .invoices .end, .docs-table .end { margin-top: 8px; }
-  .ledger .main { order: -2; flex: 1; font-weight: 500; } .ledger .amount { order: -1; } .ledger .day { flex: 1 1 60%; font-size: 11px; } .ledger .end { font-size: 11px; font-weight: 400; color: var(--soft); }
+  .ledger .main { order: -2; flex: 1 1 60%; font-weight: 500; } .ledger .amount { order: -1; margin-left: auto; } .ledger .day { flex: 1 1 60%; font-size: 11px; } .ledger .end { font-size: 11px; font-weight: 400; color: var(--soft); }
   .two { display: block; } .reading .threads, .pick-thread { display: none; } .reading .back { display: inline-flex; } .msg.client { margin-left: 24px; } .composer-foot { flex-wrap: wrap; }
   .details { grid-template-columns: 1fr; gap: 2px; } .details dt { margin-top: 12px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); } .details dt:first-child { margin-top: 0; } .paper { padding: 20px; } .thirds { grid-template-columns: 1fr 60px 100px; }
 }
