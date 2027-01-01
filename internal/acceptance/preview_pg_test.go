@@ -31,6 +31,8 @@ func seen(body string) string {
 func TestPreview(t *testing.T) {
 	e := newEnv(t)
 	at := "/staff/preview/" + e.cCasey
+	// This opens every page several times over in a few seconds.
+	e.c.Admin.Must(http.StatusOK, "PATCH", "/api/v1/settings/security.api_rate_per_minute", map[string]any{"value": "100000"})
 
 	first, _ := e.startThread(sam, e.m1, e.cCasey, "Your inventory", "The inventory is ready.", e.f1Shared)
 	want(t, e.replyAs(casey, first.ID, "Thank you."), http.StatusCreated)

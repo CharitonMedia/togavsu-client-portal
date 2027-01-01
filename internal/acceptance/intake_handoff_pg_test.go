@@ -20,7 +20,7 @@ import (
 // Intake publishes the detail_requests view (record: matter, key: matter_id) and
 // the questionnaire client tab taking [matter_id, send_id]. The portal reads that
 // view with its optional views:intake.detail_requests:read permission, renders the
-// "Action needed: staff requested more details" alert right on the Dashboard home
+// "The firm asked for a few more details" alert right on the Dashboard home
 // screen with a direct link to the exact questionnaire, clears each item once
 // resolved without hiding other pending actions, degrades gracefully when intake
 // is absent, and stores no copy of intake requests in its own schema.
@@ -92,13 +92,11 @@ func TestIntakeFollowUpHandoff(t *testing.T) {
 		}
 	}
 
-	t.Run("the destination tab shows on every client page", func(t *testing.T) {
-		for _, path := range pages {
-			r := e.get(path, e.tok(casey))
-			want(t, r, http.StatusOK)
-			has(t, r.Body, `href="/portal/intake/questionnaire"`, ">Your questionnaire<")
-			lacks(t, r.Body, "data-intake-followups")
-		}
+	t.Run("the questionnaire shows on the Dashboard", func(t *testing.T) {
+		r := e.get("/client/home", e.tok(casey))
+		want(t, r, http.StatusOK)
+		has(t, r.Body, `href="/portal/intake/questionnaire"`, "Questionnaire</h2>")
+		lacks(t, r.Body, "data-intake-followups")
 		nav := e.coreGet("/api/v1/nav/client-context", e.tok(casey))
 		if nav.Code != http.StatusOK || !strings.Contains(nav.Body, `"intake"`) {
 			t.Errorf("the core's client-context nav with intake installed: %d %s", nav.Code, nav.Body)
@@ -125,7 +123,7 @@ func TestIntakeFollowUpHandoff(t *testing.T) {
 		want(t, home, http.StatusOK)
 		has(t, home.Body,
 			"data-intake-followups",
-			"Action needed: staff requested more details",
+			"The firm asked for a few more details",
 			"General intake",
 			"ATLAS-307 Please confirm filing county",
 			`href="/portal/intake/questionnaire?matter_id=`+e.m1+`&amp;send_id=send-m1-general"`,

@@ -258,7 +258,7 @@ func TestPlatform(t *testing.T) {
 	dep := e.c.Last(ID)
 
 	t.Run("MOD-POR-33", func(t *testing.T) {
-		if dep.Version != "1.0.7" || !e.c.SchemaExists(ID) {
+		if dep.Version != "1.0.8" || !e.c.SchemaExists(ID) {
 			t.Fatalf("deployment %s %s, schema %v", dep.Module, dep.Version, e.c.SchemaExists(ID))
 		}
 		var schema, owner string
