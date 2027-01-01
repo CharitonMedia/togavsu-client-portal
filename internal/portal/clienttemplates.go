@@ -51,7 +51,7 @@ const clientTemplates = `
   <div class="summary-row"><div><p class="what">{{if .Choice.Active}}Matter{{else}}Your matters{{end}}</p>
     {{with .Choice.Active}}<p class="big">{{if .Number}}{{.Number}}{{else}}{{.Name}}{{end}}</p><p>{{.Standing}}</p>{{else}}{{range .Choice.All}}<p class="big">{{.Label}}</p>{{end}}<p>Choose one above to see just that matter.</p>{{end}}</div>
   {{with .Body.Next}}<div class="next" data-appointment="{{.Start}}"><p class="what">Next appointment</p><p class="big">{{$.Firm.AppointmentDay .}}</p><p>{{with $.Firm.AppointmentHour .}}{{.}} · {{end}}{{.Title}}{{if .Location}}<br>{{.Location}}{{end}}</p></div>{{end}}</div>
-  {{range .Body.Awaiting}}<p class="sign"><span><strong>{{.Name}}:</strong> Awaiting your signature</span> <a class="button small" aria-label="Sign {{.Name}}"{{top $.V}} href="{{sign $.V .RequestID}}">Sign</a></p>{{end}}
+  {{range .Body.Awaiting}}<p class="sign"><span><strong>{{.Name}}:</strong> Waiting for your signature</span> <a class="button small" aria-label="Sign {{.Name}}"{{top $.V}} href="{{sign $.V .RequestID}}">Sign</a></p>{{end}}
 </section>
 <section class="cards">
   {{range .Nav}}{{if eq .ModuleID "intake"}}{{template "module-card" (card $.V .)}}{{end}}{{end}}
@@ -116,7 +116,7 @@ const clientTemplates = `
 {{if .Body.Rows}}<div class="table invoices" role="table" aria-label="Invoices"><div class="row head" role="row"><span role="columnheader">Invoice</span><span role="columnheader">Date</span><span role="columnheader">Amount</span><span role="columnheader">Status</span><span role="columnheader" class="end">Actions</span></div>
 {{range .Body.Rows}}<div class="row" role="row" data-invoice="{{.Invoice.ID}}" data-due="{{.Invoice.BalanceDueCents}}"><span class="number">{{.Invoice.Number}}</span><span class="day">{{$.Firm.DayOf .Invoice.IssuedOn}}</span><span class="amount">{{money .Invoice.TotalCents}}</span><span>{{if eq .Invoice.Status "paid"}}<span class="pill paid">Paid</span>{{else}}<span class="pill">Unpaid</span>{{end}}</span>
 <span class="end"><a class="quiet tool" aria-label="View invoice {{.Invoice.Number}}" title="View invoice" href="{{link $.V "/client/invoices" "invoice_id" .Invoice.ID "matter_id" .Invoice.MatterID}}">{{icon "eye"}}<span>View</span></a>
-{{if .PayHref}}<a class="button pay" href="{{.PayHref}}"{{if not .Picker}}{{top $.V}}{{end}} aria-label="Pay invoice {{.Invoice.Number}}">Pay</a>{{end}}</span></div>{{end}}</div>
+{{if .PayHref}}<a class="button pay"{{if not .Picker}}{{top $.V}}{{end}} href="{{.PayHref}}" aria-label="Pay invoice {{.Invoice.Number}}">Pay</a>{{end}}</span></div>{{end}}</div>
 {{else}}<p class="empty">No invoices yet.</p>{{end}}{{end}}
 
 {{define "invoices"}}{{template "client-top" .}}
@@ -128,7 +128,7 @@ const clientTemplates = `
   {{if $.Body.HasTrust}}<div class="box"><p class="caps">Trust account</p><p class="line"><span>Current trust balance</span><span>{{money $.Body.Trust}}</span></p></div>{{end}}
   {{if .Invoice.ClientMessage}}<p><strong>Message from the firm:</strong> {{.Invoice.ClientMessage}}</p>{{end}}
   <p class="actions"><a class="quiet" target="_blank" rel="noopener" href="/api/v1/invoices/{{.Invoice.ID}}/pdf">{{icon "file"}}View the full invoice (PDF)</a>
-  {{if .PayHref}}<a class="button pay" href="{{.PayHref}}"{{if not .Picker}}{{top $.V}}{{end}}>Pay</a>{{end}}</p>
+  {{if .PayHref}}<a class="button pay"{{if not .Picker}}{{top $.V}}{{end}} href="{{.PayHref}}">Pay</a>{{end}}</p>
 </section>{{else}}<h1>Invoices</h1>{{with .Choice.Active}}<p class="under">{{.Title}}</p>{{end}}
 {{template "invoice-rows" .}}{{end}}
 {{template "client-bottom"}}{{end}}

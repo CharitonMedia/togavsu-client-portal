@@ -83,7 +83,7 @@ func TestClientPortal(t *testing.T) {
 		tok := e.tok(casey)
 		r := e.postForm("/client/account", tok, url.Values{"email": {"cleo@client.example"}, "phone": {"+12025550142"}, "line1": {"123 Main St"}, "city": {"Springfield"}})
 		want(t, r, http.StatusOK)
-		has(t, r.Body, `12025550142`)
+		has(t, r.Body, "(202) 555-0142")
 		phones := e.c.Admin.Must(http.StatusOK, "GET", "/api/v1/contact-phones?contact_id="+e.cCasey, nil)
 		if !strings.Contains(phones.Body, "effective_to") {
 			t.Errorf("the old number kept no end date: %s", phones.Body)

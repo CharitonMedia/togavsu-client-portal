@@ -67,7 +67,7 @@ func TestPaymentsAndSigning(t *testing.T) {
 				lacks(t, r.Body, ">Sign<")
 			}
 			has(t, e.get("/client/invoices", e.tok(e.casey)).Body, ">Pay<")
-			has(t, e.get("/client/home", e.tok(e.casey)).Body, "Make a deposit")
+			has(t, e.get("/client/account", e.tok(e.casey)).Body, "Deposit to trust")
 		}
 		// With payments not set up in Administrative > Payments, the core reports
 		// deposits off: no Pay or deposit control, and every page still loads.
@@ -82,7 +82,7 @@ func TestPaymentsAndSigning(t *testing.T) {
 			if links := payLinks(r.Body); len(links) != 0 {
 				t.Errorf("payments off: %s links to %v", path, links)
 			}
-			lacks(t, r.Body, ">Pay<", "Make a deposit")
+			lacks(t, r.Body, ">Pay<", "Deposit to trust")
 		}
 	})
 
@@ -110,8 +110,8 @@ func TestPaymentsAndSigning(t *testing.T) {
 		has(t, r.Body, `data-invoice="`+paid.ID+`"`)
 		detail := e.get("/client/invoices?invoice_id="+e.i1.ID, e.tok(e.casey))
 		has(t, detail.Body, `target="_top" href="/portal/pay?matter_id=`+e.m1.ID)
-		if links := payLinks(e.get("/client/invoices?invoice_id="+paid.ID, e.tok(e.casey)).Body); len(links) != 1 {
-			t.Errorf("the paid invoice's page shows %d Pay links, want only the open invoice's row", len(links))
+		if links := payLinks(e.get("/client/invoices?invoice_id="+paid.ID, e.tok(e.casey)).Body); len(links) != 0 {
+			t.Errorf("the paid invoice's page shows %d Pay links, want none", len(links))
 		}
 
 		// A replenishment request on the active matter starts the deposit from that

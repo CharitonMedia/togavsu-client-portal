@@ -124,6 +124,13 @@
       if (i >= files.length) {
         form.removeAttribute("data-busy");
         if (!failed) setTimeout(function () { location.reload(); }, 800);
+        else if (failed < files.length) {
+          var again = document.createElement("button");
+          again.type = "button";
+          again.textContent = "Show the files that did upload";
+          again.addEventListener("click", function () { location.reload(); });
+          list.appendChild(again);
+        }
         return;
       }
       var f = files[i], li = line(list, f.name + ": Uploading...", "");

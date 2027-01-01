@@ -41,8 +41,11 @@ func TestIntakeNavHandoff(t *testing.T) {
 		for _, page := range pages {
 			r := e.get("/client/"+page, e.tok(e.casey))
 			want(t, r, http.StatusOK)
-			has(t, r.Body, `href="/portal/intake/questionnaire"`, ">Your questionnaire<")
-			has(t, r.Body, ">Dashboard<", ">Documents<", ">Invoices<", ">Messages<", ">Account<")
+			if page != "home" {
+				has(t, r.Body, ">Dashboard<")
+				continue
+			}
+			has(t, r.Body, `href="/portal/intake/questionnaire"`, "Questionnaire</h2>", "Documents", "Messages</h2>", "Account</h2>")
 		}
 		fresh := e.tok(e.casey)
 		r := e.get("/client/home", fresh)
@@ -56,7 +59,7 @@ func TestIntakeNavHandoff(t *testing.T) {
 		defer func() { e.fc.OtherNav = nil }()
 		r := e.get("/client/home", e.tok(e.casey))
 		want(t, r, http.StatusOK)
-		has(t, r.Body, `href="/portal/intake/questionnaire"`, `href="/portal/billing-portal/bills"`, ">Bills<")
+		has(t, r.Body, `href="/portal/intake/questionnaire"`, `href="/portal/billing-portal/bills"`, "Bills</h2>")
 	})
 
 	t.Run("core nav unavailable", func(t *testing.T) {
@@ -67,7 +70,9 @@ func TestIntakeNavHandoff(t *testing.T) {
 			r := e.get("/client/"+page, e.tok(e.casey))
 			want(t, r, http.StatusOK)
 			lacks(t, r.Body, "/portal/intake/", "/portal/billing-portal/", "core_unavailable")
-			has(t, r.Body, ">Dashboard<", ">Documents<", ">Account<")
+			if page == "home" {
+				has(t, r.Body, "Messages</h2>", "Account</h2>")
+			}
 		}
 	})
 }

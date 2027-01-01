@@ -54,7 +54,7 @@ func TestPreview(t *testing.T) {
 	}
 	for _, in := range []map[string]any{
 		{"client_id": e.cCasey, "matter_id": e.m1, "entry_type": "deposit", "amount_cents": 250000, "method": "check", "description": "Retainer"},
-		{"client_id": e.cCasey, "matter_id": e.m1, "entry_type": "disbursement", "amount_cents": 40000, "method": "check", "description": "Filing fee"},
+		{"client_id": e.cCasey, "matter_id": e.m1, "entry_type": "withdrawal", "amount_cents": 40000, "method": "check", "description": "Filing fee"},
 		{"client_id": e.cJordan, "matter_id": e.m3, "entry_type": "deposit", "amount_cents": 99900, "method": "check", "description": "Jordan's money"},
 	} {
 		in["trust_account_id"] = bank.Data[0].ID
@@ -198,7 +198,7 @@ func TestClientMessageAlwaysTellsSomeone(t *testing.T) {
 	n := func(title string) int {
 		return e.c.Count(`SELECT COUNT(*) FROM core.notifications WHERE kind = 'client-portal.client_message' AND user_id = $1`, title)
 	}
-	e.c.Admin.Must(http.StatusOK, "PATCH", "/api/v1/matters/"+e.m2, map[string]any{"responsible_attorney_user_id": nil, "assigned_staff_user_ids": []string{}})
+	e.c.Admin.Must(http.StatusOK, "PATCH", "/api/v1/matters/"+e.m2, map[string]any{"responsible_attorney_user_id": "", "assigned_staff_user_ids": []string{}})
 	before := n(e.c.Admin.ID)
 	th, msg := e.startThread(drew, e.m2, e.cDrew, "Anyone there?", "I have a question.")
 	if s, d := told(msg.ID); s != "sent" || d != "admins notified" {

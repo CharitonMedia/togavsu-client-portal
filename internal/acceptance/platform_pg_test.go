@@ -158,7 +158,7 @@ func TestPaymentsAndSigning(t *testing.T) {
 			if links := providerLinks(r.Body); len(links) != 0 {
 				t.Errorf("%s links to %v", path, links)
 			}
-			lacks(t, r.Body, ">Pay<", "Make a deposit", ">Sign<")
+			lacks(t, r.Body, ">Pay<", "Deposit to trust", ">Sign<")
 		}
 		// The core's LawPay set up: Pay and Make a deposit come from the core with
 		// lawpay-docuseal still absent, and Sign stays off.
@@ -174,7 +174,7 @@ func TestPaymentsAndSigning(t *testing.T) {
 			lacks(t, r.Body, ">Sign<")
 		}
 		has(t, e.get("/client/invoices", e.tok(casey)).Body, ">Pay<")
-		has(t, e.get("/client/home", e.tok(casey)).Body, "Make a deposit")
+		has(t, e.get("/client/account", e.tok(casey)).Body, "Deposit to trust")
 	})
 
 	t.Run("MOD-POR-31", func(t *testing.T) {

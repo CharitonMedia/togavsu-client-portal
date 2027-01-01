@@ -24,7 +24,7 @@ func TestDocumentLinkNames(t *testing.T) {
 	want(t, page, http.StatusOK)
 	sandboxHTML(t, page.Body)
 	for _, doc := range []*fakecore.File{e.f1Shared, e.f1Second} {
-		row := regexp.MustCompile(`(?s)<li data-file="` + doc.ID + `".*?</li>`).FindString(page.Body)
+		row := regexp.MustCompile(`(?s)<li class="row" data-file="` + doc.ID + `".*?</li>`).FindString(page.Body)
 		for _, action := range []string{"View", "Download"} {
 			assertLinkName(t, row, action, action+" "+doc.Name)
 		}

@@ -2,23 +2,26 @@
 
 A client signs in at the same Togavsu sign-in page your staff use and sees only the matters where they're a client party, newest first. Their sign-in is an ordinary Togavsu client account that staff create from the matter. Nothing in the module connects to the internet.
 
-## The client's five tabs
+## The client's pages
 
-- **Dashboard**: new documents, unread messages, the balance due on sent invoices, their own trust balance with any replenishment request, and their next appointment. Admins can add welcome text.
+- **Dashboard**: a hello, their matter and next appointment, anything waiting for a signature or a trust deposit, and a card for each part of the portal that says what's new. Admins can add welcome text.
 - **Documents**: files staff shared with the client, newest first, each with its date and whether the firm or the client sent it. A client downloads one at a time, or all of them as a zip with **Download all**, and uploads files to a matter.
-- **Invoices**: only sent, viewed, and paid invoices. Opening one marks it viewed.
-- **Messages**: conversations with the firm, one matter each.
-- **Account**: contact details, trust activity, and a link to change the password. Togavsu keeps the history of every contact change.
+- **Account**: contact details, invoices (sent, viewed, and paid only), trust balance and activity, and a link to change the password. Opening an invoice marks it viewed. Togavsu keeps the history of every contact change.
+- **Messages**: conversations with the firm, one matter each, with files attached from the client's computer or from Documents.
 
 A client with several matters picks one before an upload, a new message, a payment, or a deposit, and the portal remembers the pick.
 
 A closed matter stays visible for 14 days by default. After that the client sees "access ended" with the firm's phone and email. Change the days at **Administrative > Security > Client Access After a Matter Closes**; reopening the matter restores access.
 
-Discovery, questionnaires, and Zoom meetings come from their own modules, which add their own client tabs.
+Discovery, questionnaires, and Zoom meetings come from their own modules, which add their own cards to the Dashboard.
 
-### Pay and Make a deposit
+### See what a client sees
 
-**Pay** on an invoice with a balance due, and **Make a deposit** on the Dashboard and Account tabs, open Togavsu's own LawPay page (`/portal/pay`) for the active matter, with the trust replenishment request when there is one. The page sends the client back to the portal when they're done. The money goes into the client's trust on that matter, and staff apply it to the invoice from the matter's billing.
+Firm staff open **See the client portal** in the sidebar, or **See what they see** in a matter's Portal access panel, to look at the portal as one client. It works before the client has a sign-in. The preview draws the client's own pages from what the staff member can read, kept to what that client would see, and writes nothing: no message, upload, payment, signature, read mark, timeline row or email. Paying, signing and other modules' pages stay closed in it.
+
+### Pay and Deposit to trust
+
+**Pay** on an invoice with a balance due, and **Deposit to trust** on the Account page (and on the Dashboard when the firm has asked for money) open Togavsu's own LawPay page (`/portal/pay`) for the active matter, with the trust replenishment request when there is one. The page sends the client back to the portal when they're done. The money goes into the client's trust on that matter, and staff apply it to the invoice from the matter's billing.
 
 Both buttons show only when the core says the matter can take a deposit (`GET /api/v1/matters/{id}/payability`), which needs **Administrative > Payments** set up. Listing invoices never calls the core's per-invoice payability check, because that check marks a sent invoice viewed.
 
