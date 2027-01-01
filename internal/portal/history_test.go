@@ -53,8 +53,8 @@ func TestHistory(t *testing.T) {
 		}
 		page := e.get("/client/messages?thread_id="+list.Data[0].ID+"&matter_id="+e.m1.ID, casey)
 		want(t, page, http.StatusOK)
-		has(t, page.Body, "When do we close?", "Friday at ten.", "Jul 3, 2026 8:30 PM CDT", "Jul 4, 2026 10:00 AM CDT", "Casey Client", "Sam Staff", e.f1Shared.Name)
-		if strings.Index(page.Body, "When do we close?") > strings.Index(page.Body, "Friday at ten.") {
+		has(t, page.Body, "When do we close?", "Friday at ten.", "Jul 3, 2026, 8:30 PM", "Jul 4, 2026, 10:00 AM", ">You<", ">Sam<", e.f1Shared.Name)
+		if strings.Index(page.Body, `<p class="body">When do we close?`) > strings.Index(page.Body, `<p class="body">Friday at ten.`) {
 			t.Error("the messages are out of order")
 		}
 		// Drew sees none of it.
@@ -112,7 +112,7 @@ func TestHistory(t *testing.T) {
 		}}), 0, 0, 3, 1)
 		docs := e.get("/client/documents", casey)
 		want(t, docs, http.StatusOK)
-		has(t, docs.Body, "Uploaded by you · Jun 2, 2026", "From the firm · May 2, 2026")
+		has(t, docs.Body, "Uploaded by you", "Jun 2, 2026", "From the firm", "May 2, 2026")
 		lacks(t, docs.Body, e.f1Plain.Name, `aria-label="New"`)
 		if strings.Index(docs.Body, e.f1Second.Name) > strings.Index(docs.Body, e.f1Shared.Name) {
 			t.Error("the documents aren't newest first")
@@ -120,6 +120,6 @@ func TestHistory(t *testing.T) {
 		if e.f1Plain.Shared {
 			t.Error("history shared a document")
 		}
-		has(t, e.get("/client/home", casey).Body, "Nothing new")
+		has(t, e.get("/client/home", casey).Body, "View documents from the firm and upload your own.")
 	})
 }

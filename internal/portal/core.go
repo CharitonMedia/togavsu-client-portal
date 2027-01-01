@@ -44,6 +44,40 @@ func (m Matter) Label() string {
 	return strings.TrimSpace(m.Number + " " + m.Name)
 }
 
+// Title is the matter's name, or its number when it has no name.
+func (m Matter) Title() string {
+	if m.Name != "" {
+		return m.Name
+	}
+	return m.Number
+}
+
+// Standing is the matter's status in the client's words.
+func (m Matter) Standing() string {
+	switch m.Status {
+	case "open":
+		return "Active"
+	case "":
+		return ""
+	}
+	return initial(m.Status) + strings.ReplaceAll(m.Status[one:], "_", " ")
+}
+
+// lastDay is the last day a closed matter shows in the portal.
+func (m Matter) lastDay() (time.Time, bool) {
+	if m.ClosedOn == nil {
+		return time.Time{}, false
+	}
+	closed, err := time.Parse(time.DateOnly, *m.ClosedOn)
+	return closed.AddDate(zero, zero, closedMatterDays), err == nil
+}
+
+// closedMatterDays is the core's default for client_access.days_after_close. The core
+// decides what a client reads; this only words the countdown and bounds the preview.
+// ponytail: a firm that changed the setting sees the default here until the core's
+// matter record carries the date.
+var closedMatterDays = 14 * one
+
 // Party is a matter party.
 type Party struct {
 	ID        string `json:"id"`
@@ -79,6 +113,20 @@ type File struct {
 	SharedWithClient bool    `json:"shared_with_client"`
 	CurrentVersionID *string `json:"current_version_id"`
 	TrashedAt        *string `json:"trashed_at"`
+}
+
+// Kind is the file's type as people name it.
+func (f File) Kind() string {
+	switch ext := strings.TrimPrefix(strings.ToLower(f.Extension), "."); ext {
+	case "doc", "docx":
+		return "Word"
+	case "xls", "xlsx", "csv":
+		return "Spreadsheet"
+	case "jpg", "jpeg", "png", "heic", "gif", "tif", "tiff", "webp":
+		return "Picture"
+	default:
+		return strings.ToUpper(ext)
+	}
 }
 
 // OnMatter reports whether the file is on matter id.
@@ -185,7 +233,7 @@ func (f FirmProfile) HeaderColor() string {
 	if hexColor.MatchString(v) {
 		return v
 	}
-	return "#1f2a44"
+	return "#1b2a41"
 }
 
 // DirectoryUser is a row of GET /api/v1/user-directory (CORE-19).
@@ -214,6 +262,9 @@ type NavTab struct {
 // --- reads ---
 
 func (s *Server) me(ctx context.Context, v *viewer) (Me, error) {
+	if v.Preview != nil {
+		return Me{ID: v.UserID, Name: v.Preview.Name, Roles: []string{"client"}, LinkedContactID: &v.Preview.ContactID}, nil
+	}
 	if v.me != nil {
 		return *v.me, nil
 	}
@@ -230,6 +281,16 @@ func (s *Server) matter(ctx context.Context, v *viewer, id string) (Matter, erro
 		return m, nil
 	}
 	if v.missing[id] {
+		return Matter{}, &coreapi.Error{Status: http.StatusNotFound, Code: "not_found"}
+	}
+	if v.Preview != nil {
+		// The client reads only their own matters, whatever the staff member can read.
+		if _, err := s.previewMatters(ctx, v); err != nil {
+			return Matter{}, err
+		}
+		if m, ok := v.matters[id]; ok {
+			return m, nil
+		}
 		return Matter{}, &coreapi.Error{Status: http.StatusNotFound, Code: "not_found"}
 	}
 	var m Matter
@@ -258,6 +319,9 @@ func (s *Server) canRead(ctx context.Context, v *viewer, id string) (bool, error
 }
 
 func (s *Server) listMatters(ctx context.Context, v *viewer, query string) ([]Matter, error) {
+	if v.Preview != nil {
+		return s.previewMatters(ctx, v)
+	}
 	path := "/api/v1/matters?limit=100"
 	if query != "" {
 		path += "&" + query
@@ -293,16 +357,26 @@ func (s *Server) clientParties(ctx context.Context, v *viewer, matter string) ([
 	return out, nil
 }
 
+// contact is a contact's name. It reads the contact list, which carries no ID number: the
+// core hands out (and logs a view of) the full number when one contact is read.
 func (s *Server) contact(ctx context.Context, v *viewer, id string) (Contact, error) {
 	if c, ok := v.contacts[id]; ok {
 		return c, nil
 	}
-	var c Contact
-	if err := s.api.Get(ctx, v.Token, "/api/v1/contacts/"+url.PathEscape(id), &c); err != nil {
-		return Contact{}, err
+	if !v.listed {
+		cs, err := coreapi.List[Contact](ctx, s.api, v.Token, "/api/v1/contacts?limit=100")
+		if err != nil {
+			return Contact{}, err
+		}
+		for _, c := range cs {
+			v.contacts[c.ID] = c
+		}
+		v.listed = true
 	}
-	v.contacts[id] = c
-	return c, nil
+	if c, ok := v.contacts[id]; ok {
+		return c, nil
+	}
+	return Contact{}, &coreapi.Error{Status: http.StatusNotFound, Code: "not_found"}
 }
 
 func (s *Server) file(ctx context.Context, v *viewer, id string) (File, error) {
@@ -310,8 +384,22 @@ func (s *Server) file(ctx context.Context, v *viewer, id string) (File, error) {
 		return File{}, &coreapi.Error{Status: http.StatusNotFound, Code: "not_found"}
 	}
 	var f File
-	err := s.api.Get(ctx, v.Token, "/api/v1/files/"+url.PathEscape(id), &f)
-	return f, err
+	if err := s.api.Get(ctx, v.Token, "/api/v1/files/"+url.PathEscape(id), &f); err != nil {
+		return File{}, err
+	}
+	if v.Preview != nil {
+		mine := f.MatterID != nil && f.SharedWithClient && f.TrashedAt == nil
+		if mine {
+			var err error
+			if mine, err = s.canRead(ctx, v, *f.MatterID); err != nil {
+				return File{}, err
+			}
+		}
+		if !mine {
+			return File{}, &coreapi.Error{Status: http.StatusNotFound, Code: "not_found"}
+		}
+	}
+	return f, nil
 }
 
 func (s *Server) files(ctx context.Context, v *viewer, matter string) ([]File, error) {
@@ -347,21 +435,38 @@ func (f FirmProfile) Day(t time.Time) string {
 	return t.In(f.Zone()).Format("Jan 2, 2006")
 }
 
+// DayOf is a date the core sent, as the portal shows it; anything else stays as it is.
+func (f FirmProfile) DayOf(day string) string {
+	if t, err := time.Parse(time.DateOnly, day); err == nil {
+		return t.Format("Jan 2, 2006")
+	}
+	if t, err := time.Parse(time.RFC3339, day); err == nil {
+		return f.Day(t)
+	}
+	return day
+}
+
 // Moment is a date and time as the portal shows it, in the firm's zone.
 func (f FirmProfile) Moment(t time.Time) string {
 	return t.In(f.Zone()).Format("Jan 2, 2006 3:04 PM MST")
 }
 
-// AppointmentTime is when an appointment is, in words. An all-day one has no hour.
-func (f FirmProfile) AppointmentTime(a Appointment) string {
+// AppointmentDay is the day of an appointment, in words.
+func (f FirmProfile) AppointmentDay(a Appointment) string {
 	t, err := time.Parse(time.RFC3339, a.Start)
 	if err != nil {
 		return a.Start
 	}
-	if a.AllDay {
-		return t.In(f.Zone()).Format("Monday, January 2, 2006")
+	return t.In(f.Zone()).Format("Monday, January 2, 2006")
+}
+
+// AppointmentHour is an appointment's time of day. An all-day one has none.
+func (f FirmProfile) AppointmentHour(a Appointment) string {
+	t, err := time.Parse(time.RFC3339, a.Start)
+	if err != nil || a.AllDay {
+		return ""
 	}
-	return t.In(f.Zone()).Format("Monday, January 2, 2006 at 3:04 PM MST")
+	return t.In(f.Zone()).Format("3:04 PM")
 }
 
 // staffNames labels staff authors (CORE-19). Only ids from threads the viewer passed

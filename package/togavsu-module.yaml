@@ -2,7 +2,7 @@
 # and portal sign-ins.
 id: client-portal
 name: Client Portal
-version: "1.0.7"
+version: "1.0.9"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-client-portal
 license: Same as Togavsu
@@ -78,6 +78,12 @@ tabs:
     placement: home
     path: /staff/inbox
     params: [matter_id, contact_id, status, thread_id]
+  # A client's side of the portal as staff see it: every client, or the one named.
+  - id: client-view
+    title: See what a client sees
+    placement: home
+    path: /staff/preview
+    params: [contact_id, matter_id]
   - id: messages
     title: Messages
     placement: matter
@@ -121,6 +127,12 @@ sidebar:
     badge:
       path: /staff/badge
       tone: normal
+  - id: client-view
+    title: See the client portal
+    path: /staff/preview
+    section: communications
+    icon: people
+    order: 20
 quick_create:
   - id: new-message
     title: New message
@@ -221,7 +233,7 @@ help:
   pages:
     - id: overview
       title: Client portal overview
-      keywords: [portal, client, client login, sign in, client website, what clients see, dashboard, access ended, closed matter, welcome text, pay online, deposit, client view, portal settings, MyCase portal]
+      keywords: [portal, preview, see what clients see, client, client login, sign in, client website, what clients see, dashboard, access ended, closed matter, welcome text, pay online, deposit, client view, portal settings, MyCase portal]
       covers: [/modules/client-portal/tabs/inbox]
       body: |
         The client portal is where your clients sign in to see their matters. A client uses the same Togavsu sign-in page your staff use and lands on their own Dashboard. They see only matters where they are a client party.
@@ -231,6 +243,7 @@ help:
         - **Messages** in the sidebar, under Communications, is the firm-wide inbox of client messages.
         - Each matter has a **Messages** tab for that matter's conversations.
         - Each matter has a **Portal access** panel, where you create a client's sign-in or turn it off.
+        - **See the client portal** in the sidebar, under Communications, opens the portal as one of your clients sees it.
         - The home screen can show a **Client messages** widget, and Quick create has **New message**.
 
         Admins, attorneys, and staff can use these. An accountant can't, and a client sees only their own portal.
@@ -249,13 +262,18 @@ help:
 
         In the portal, a client can't see the matter's notes, tasks, time entries, or draft invoices. A document shows only after someone turns on Share with Client for that file, or attaches it to a portal message. An uploaded file from the client is shared with them from the start. Filing an email to the matter doesn't share it.
 
-        To check what one client can see, open the matter's documents and look for the files with Share with Client turned on.
+        ### See what a client sees
+
+        1. Open **See the client portal** in the sidebar and pick the client. Or open the matter's **Portal access** panel and press **See what they see**.
+        2. Look around their Dashboard, Documents, Messages, and Account.
+
+        The client doesn't need a sign-in yet. Nothing you press in the preview is saved, sent, paid, or marked as read, and the client isn't told. Pages that belong to other parts of Togavsu, such as paying, signing, and questionnaires, stay closed.
 
         ### How clients pay or make a deposit in the portal
 
-        **Pay** shows on an invoice that has a balance due. **Make a deposit** shows on the client's Dashboard and Account pages. Both open Togavsu's secure LawPay page. The money goes into the client's trust account on that matter. It doesn't pay the invoice by itself: staff apply it from the matter's billing.
+        **Pay** shows on an invoice that has a balance due. **Deposit to trust** shows on the client's Account page, and on the Dashboard when the firm has asked for money. Both open Togavsu's secure LawPay page, and **Pay** starts from the invoice's balance. The money goes into the client's trust account on that matter. It doesn't pay the invoice by itself: staff apply it from the matter's billing.
 
-        If a client says there is no **Pay** button, check that LawPay is set up in [Administrative > Payments](/admin?tab=payments), that the invoice was sent, and that it still has a balance.
+        If a client says there is no **Pay** button, check that LawPay and both trust accounts are set up in [Administrative > Payments](/admin?tab=payments), that the invoice was sent, and that it still has a balance.
 
         ### When a client says their portal access has ended
 
@@ -349,7 +367,7 @@ help:
 
         ### Who is told when a client writes
 
-        A client message or upload sends a notification to the matter's team: the responsible attorney and the assigned staff. By default a message shows in Togavsu and comes by email, and an upload shows in Togavsu only. Each person changes that in their own [settings](/me/settings), under "A client sent a portal message" and "A client uploaded a document".
+        A client message or upload sends a notification to the matter's team: the responsible attorney and the assigned staff. When a matter has neither, it goes to the admins. By default a message shows in Togavsu and comes by email, and an upload shows in Togavsu only. Each person changes that in their own [settings](/me/settings), under "A client sent a portal message" and "A client uploaded a document".
 
         If nobody was told, check that the matter has a responsible attorney and assigned staff.
 

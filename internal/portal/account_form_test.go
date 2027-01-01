@@ -32,7 +32,7 @@ func TestAccountPhoneForm(t *testing.T) {
 	e := newEnv(t)
 	e.fc.Lock(func() { e.fc.Firm["address"] = "123 Main Street, Washington, DC 20001, USA" })
 	tok := e.tok(e.casey)
-	page := e.get("/client/account", tok)
+	page := e.get("/client/account?edit=1", tok)
 	want(t, page, http.StatusOK)
 	sandboxHTML(t, page.Body)
 	form := page.Body[strings.Index(page.Body, `<form method="post" action="/m/client-portal/client/account`):]
@@ -43,7 +43,7 @@ func TestAccountPhoneForm(t *testing.T) {
 	for _, phone := range []string{"202-555-0105", "(202) 555-0105", "202.555.0105", "1 (202) 555-0105", "+12025550105"} {
 		r := post(phone)
 		want(t, r, http.StatusOK)
-		has(t, html.UnescapeString(r.Body), "Saved.", `name="phone" value="+12025550105"`)
+		has(t, html.UnescapeString(r.Body), "Saved.", "(202) 555-0105")
 		var contact portal.MyContact
 		e.coreGet("/api/v1/me/contact", tok).json(t, &contact)
 		if contact.Phone != "+12025550105" {
@@ -63,7 +63,7 @@ func TestAccountPhoneForm(t *testing.T) {
 	}
 	r := post("")
 	want(t, r, http.StatusOK)
-	has(t, r.Body, "Saved.", `name="phone" value=""`)
+	has(t, r.Body, "Saved.", "<dt>Phone</dt><dd>Not on file</dd>")
 	var contact portal.MyContact
 	e.coreGet("/api/v1/me/contact", tok).json(t, &contact)
 	if contact.Phone != "" {
@@ -140,7 +140,7 @@ func TestAccountSelfContactPayload(t *testing.T) {
 	if string(payload["phone"]) != `""` || payload["address"] == nil || payload["mailing_address"] != nil {
 		t.Errorf("self-contact PATCH has wrong keys: %s", payload)
 	}
-	has(t, r.Body, `name="line1" value="123 Main St"`, `name="city" value="Washington"`)
+	has(t, r.Body, "123 Main St", "Washington")
 	// Saving an email when there is no phone or address must not send an empty
 	// phone/address to a core that rejects those optional fields when supplied.
 	e.fc.Lock(func() {

@@ -244,8 +244,8 @@ func (s *Server) publish(ctx context.Context, v *viewer, m Matter, upload, name 
 	if me, err := s.me(ctx, v); err == nil && me.Name != "" {
 		who = me.Name
 	}
-	if err := s.api.Post(ctx, "", "/api/v1/notifications", map[string]any{"kind": ID + ".client_upload", "title": who + " uploaded a document",
-		"link": "/modules/" + ID + "/tabs/messages?matter_id=" + m.ID, "audience": "matter_team", "matter_id": m.ID}, nil); err != nil {
+	if _, err := s.tellFirm(ctx, map[string]any{"kind": ID + ".client_upload", "title": who + " uploaded a document",
+		"link": "/modules/" + ID + "/tabs/messages?matter_id=" + m.ID, "matter_id": m.ID}); err != nil {
 		s.logf("client-portal: upload notice on %s: %v", m.ID, err)
 	}
 	return f, nil

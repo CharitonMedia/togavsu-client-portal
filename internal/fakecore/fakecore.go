@@ -593,6 +593,7 @@ func (c *Core) Handler() http.Handler {
 	m.HandleFunc("GET /api/v1/matters/{id}", c.viewer(c.getMatter))
 	m.HandleFunc("GET /api/v1/matters/{id}/payability", c.viewer(c.matterPayability))
 	m.HandleFunc("GET /api/v1/matter-parties", c.viewer(c.listParties))
+	m.HandleFunc("GET /api/v1/contacts", c.viewer(c.listContacts))
 	m.HandleFunc("GET /api/v1/contacts/{id}", c.viewer(c.getContact))
 	m.HandleFunc("GET /api/v1/user-directory", c.viewer(c.directory))
 	m.HandleFunc("GET /api/v1/files", c.viewer(c.listFiles))
@@ -924,6 +925,16 @@ func (c *Core) getContact(w http.ResponseWriter, r *http.Request, p principal) {
 		return
 	}
 	reply(w, http.StatusOK, map[string]any{"id": ct.ID, "kind": "person", "full_name": ct.Name})
+}
+
+func (c *Core) listContacts(w http.ResponseWriter, r *http.Request, p principal) {
+	out := []map[string]any{}
+	if !p.user.clientOnly() {
+		for _, ct := range c.Contacts {
+			out = append(out, map[string]any{"id": ct.ID, "kind": "person", "full_name": ct.Name})
+		}
+	}
+	reply(w, http.StatusOK, map[string]any{"data": out, "page": map[string]any{"limit": len(out), "next_cursor": nil}})
 }
 
 // directory is CORE-19: a client caller gets names of active staff users only.
@@ -1263,7 +1274,7 @@ func (c *Core) createEvent(w http.ResponseWriter, r *http.Request, p principal) 
 
 var declaredKinds = map[string][]string{"client_message": {"in_app", "email"}, "client_upload": {"in_app"}}
 
-// createNotification is CORE-03: a module's own kinds as {module_id}.{kind}, audience matter_team on a
+// createNotification is CORE-03: a module's own kinds as {module_id}.{kind}, audience matter_team or admins on a
 // service call, inactive users dropped, email by each kind's default.
 func (c *Core) createNotification(w http.ResponseWriter, r *http.Request, p principal) {
 	var in struct {
@@ -1283,7 +1294,7 @@ func (c *Core) createNotification(w http.ResponseWriter, r *http.Request, p prin
 		return
 	}
 	m := c.Matters[in.MatterID]
-	if in.Audience != "matter_team" || m == nil {
+	if (in.Audience != "matter_team" && in.Audience != "admins") || m == nil {
 		problem(w, http.StatusBadRequest, "validation_failed", "audience")
 		return
 	}
@@ -1292,7 +1303,16 @@ func (c *Core) createNotification(w http.ResponseWriter, r *http.Request, p prin
 		email = email || ch == "email"
 	}
 	var ids []string
-	for _, uid := range append([]string{m.Responsible}, m.Assigned...) {
+	to := append([]string{m.Responsible}, m.Assigned...)
+	if in.Audience == "admins" {
+		to = nil
+		for _, u := range c.Users {
+			if u.has("admin") {
+				to = append(to, u.ID)
+			}
+		}
+	}
+	for _, uid := range to {
 		u := c.Users[uid]
 		if u == nil || !u.Active || !c.canRead(u, m.ID) {
 			continue

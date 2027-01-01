@@ -96,21 +96,28 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /static/{file}", s.static)
 	m.HandleFunc("GET /api/openapi.json", s.openapi)
 
-	// Client pages.
-	m.HandleFunc("GET /client/home", s.clientPage(s.homePage))
-	m.HandleFunc("GET /client/access-ended", s.clientPage(s.accessEndedPage))
-	m.HandleFunc("GET /client/pick-matter", s.clientPage(s.pickMatterPage))
-	m.HandleFunc("POST /client/active-matter", s.clientPage(s.pickMatterPost))
-	m.HandleFunc("GET /client/documents", s.clientPage(s.documentsPage))
-	m.HandleFunc("GET /client/documents/{file_id}/view", s.clientPage(s.viewDocument))
-	m.HandleFunc("POST /client/documents/archive", s.clientPage(s.archivePost))
-	m.HandleFunc("POST /client/upload", s.clientPage(s.uploadPost))
-	m.HandleFunc("GET /client/invoices", s.clientPage(s.invoicesPage))
-	m.HandleFunc("GET /client/messages", s.clientPage(s.clientMessagesPage))
-	m.HandleFunc("POST /client/messages", s.clientPage(s.clientNewThreadPost))
-	m.HandleFunc("POST /client/messages/{thread_id}", s.clientPage(s.clientReplyPost))
-	m.HandleFunc("GET /client/account", s.clientPage(s.accountPage))
-	m.HandleFunc("POST /client/account", s.clientPage(s.accountPost))
+	// Client pages, and the same pages as staff preview them (preview.go). A page that
+	// only reads is one handler; every one that writes has its own answer in a preview.
+	for path, h := range map[string]handler{"/client/home": s.homePage, "/client/access-ended": s.accessEndedPage,
+		"/client/pick-matter": s.pickMatterPage, "/client/documents": s.documentsPage, "/client/documents/{file_id}/view": s.viewDocument,
+		"/client/invoices": s.invoicesPage, "/client/messages": s.clientMessagesPage, "/client/account": s.accountPage} {
+		m.HandleFunc("GET "+path, s.clientPage(h))
+		m.HandleFunc("GET "+previewPath+"/{contact_id}"+path, s.previewed(h))
+	}
+	for path, h := range map[string]struct{ client, preview handler }{
+		"/client/active-matter":        {s.pickMatterPost, s.previewMatter},
+		"/client/documents/archive":    {s.archivePost, s.stop("archive")},
+		"/client/upload":               {s.uploadPost, s.previewUpload},
+		"/client/messages":             {s.clientNewThreadPost, s.stop("message")},
+		"/client/messages/{thread_id}": {s.clientReplyPost, s.stop("message")},
+		"/client/account":              {s.accountPost, s.stop("details")},
+	} {
+		m.HandleFunc("POST "+path, s.clientPage(h.client))
+		m.HandleFunc("POST "+previewPath+"/{contact_id}"+path, s.previewed(h.preview))
+	}
+	m.HandleFunc("GET "+previewPath, s.staffPage(s.previewListPage))
+	m.HandleFunc("GET "+previewPath+"/{contact_id}/client/stopped", s.previewed(s.stoppedPage))
+	m.HandleFunc("POST "+previewPath+"/{contact_id}/client/stopped", s.previewed(s.stoppedPage))
 
 	// Staff pages.
 	m.HandleFunc("GET /staff/inbox", s.staffPage(s.inboxPage))
@@ -190,7 +197,9 @@ func (s *Server) preflight(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("file")
-	types := map[string]string{"htmx.min.js": "text/javascript", "portal.js": "text/javascript", "portal.css": "text/css", "htmx-LICENSE.txt": "text/plain"}
+	types := map[string]string{"htmx.min.js": "text/javascript", "portal.js": "text/javascript", "portal.css": "text/css", "client.css": "text/css",
+		"sans.woff2": "font/woff2", "serif.woff2": "font/woff2",
+		"htmx-LICENSE.txt": "text/plain", "sans-license.txt": "text/plain", "serif-license.txt": "text/plain"}
 	ct, ok := types[name]
 	if !ok {
 		http.NotFound(w, r)
@@ -201,7 +210,10 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", ct+"; charset=utf-8")
+	if strings.HasPrefix(ct, "text/") {
+		ct += "; charset=utf-8"
+	}
+	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	_, _ = w.Write(b)
 }
@@ -214,12 +226,15 @@ type viewer struct {
 	UserID   string
 	Roles    []string
 	MatterID string
+	// Preview is set when a staff member is looking at a client's pages (preview.go).
+	Preview *previewOf
 
 	me       *Me
 	firm     *FirmProfile
 	matters  map[string]Matter
 	missing  map[string]bool
 	contacts map[string]Contact
+	listed   bool            // contacts holds the core's whole contact list
 	payable  map[string]bool // the core's matter payability, by matter, for the request
 }
 
@@ -234,9 +249,10 @@ func (v *viewer) has(roles ...string) bool {
 	return false
 }
 
-// isClient is a client-only user: the client role and no firm role.
+// isClient is a client-only user: the client role and no firm role. A staff member's
+// preview of a client's pages reads as that client.
 func (v *viewer) isClient() bool {
-	return v.has("client") && !v.has("admin", "attorney", "staff", "accountant")
+	return v.Preview != nil || v.has("client") && !v.has("admin", "attorney", "staff", "accountant")
 }
 
 // isStaff is a firm user who works with client messages.
@@ -437,6 +453,10 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, api bool, err erro
 	if e.RetryAfter > int64(zero) {
 		w.Header().Set("Retry-After", fmt.Sprint(e.RetryAfter))
 	}
+	if strings.Contains(r.URL.Path, "/client/") {
+		render(w, e.Status, "client-message", e.Message)
+		return
+	}
 	renderMessage(w, e.Status, e.Message)
 }
 
@@ -541,9 +561,16 @@ var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4
 
 // --- links ---
 
-// link builds a module page path carrying the viewer's context token.
+// link builds a module page path carrying the viewer's context token. A preview's client
+// pages are its own, and its links carry the matter chosen in it.
 func link(v *viewer, path string, params ...string) string {
 	q := pairs(params)
+	if p := v.Preview; p != nil && strings.HasPrefix(path, "/client/") {
+		path = previewPath + "/" + p.ContactID + path
+		if p.Matter != "" && !q.Has("matter_id") {
+			q.Set("matter_id", p.Matter)
+		}
+	}
 	q.Set("context", v.Token)
 	return "/m/" + ID + path + "?" + q.Encode()
 }
@@ -570,12 +597,28 @@ func pairs(params []string) url.Values {
 	return q
 }
 
+// thousands finds where the next comma goes, from the right.
+var thousands = regexp.MustCompile(`^([0-9]+)([0-9]{3}(?:,[0-9]{3})*)$`)
+
+// money writes cents as dollars: $1,250.00.
 func money(cents int64) string {
 	sign := ""
 	if cents < int64(zero) {
 		sign, cents = "-", -cents
 	}
-	return fmt.Sprintf("%s$%d.%02d", sign, cents/100, cents%100)
+	whole := itoa(int(cents / 100))
+	for next := thousands.ReplaceAllString(whole, "$1,$2"); next != whole; next = thousands.ReplaceAllString(whole, "$1,$2") {
+		whole = next
+	}
+	return fmt.Sprintf("%s$%s.%02d", sign, whole, cents%100)
+}
+
+// signedMoney is an amount in or out, with its sign.
+func signedMoney(cents int64) string {
+	if cents > int64(zero) {
+		return "+" + money(cents)
+	}
+	return money(cents)
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

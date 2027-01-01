@@ -158,7 +158,7 @@ func TestPaymentsAndSigning(t *testing.T) {
 			if links := providerLinks(r.Body); len(links) != 0 {
 				t.Errorf("%s links to %v", path, links)
 			}
-			lacks(t, r.Body, ">Pay<", "Make a deposit", ">Sign<")
+			lacks(t, r.Body, ">Pay<", "Deposit to trust", ">Sign<")
 		}
 		// The core's LawPay set up: Pay and Make a deposit come from the core with
 		// lawpay-docuseal still absent, and Sign stays off.
@@ -174,7 +174,7 @@ func TestPaymentsAndSigning(t *testing.T) {
 			lacks(t, r.Body, ">Sign<")
 		}
 		has(t, e.get("/client/invoices", e.tok(casey)).Body, ">Pay<")
-		has(t, e.get("/client/home", e.tok(casey)).Body, "Make a deposit")
+		has(t, e.get("/client/account", e.tok(casey)).Body, "Deposit to trust")
 	})
 
 	t.Run("MOD-POR-31", func(t *testing.T) {
@@ -186,7 +186,7 @@ func TestPaymentsAndSigning(t *testing.T) {
 			t.Fatalf("pay links %v", links)
 		}
 		q := links[0].Query()
-		if q.Get("matter_id") != e.m1 || q.Get("return_to") != "/portal/client-portal/invoices?invoice_id="+inv || q.Has("purpose") || q.Has("invoice_id") {
+		if q.Get("matter_id") != e.m1 || q.Get("return_to") != "/portal/client-portal/account" || q.Get("invoice_id") != inv || q.Has("purpose") || q.Has("amount_cents") {
 			t.Errorf("Pay opens %s", links[0])
 		}
 		// Listing the invoices with Pay didn't mark the invoice viewed.
@@ -258,7 +258,7 @@ func TestPlatform(t *testing.T) {
 	dep := e.c.Last(ID)
 
 	t.Run("MOD-POR-33", func(t *testing.T) {
-		if dep.Version != "1.0.7" || !e.c.SchemaExists(ID) {
+		if dep.Version != "1.0.9" || !e.c.SchemaExists(ID) {
 			t.Fatalf("deployment %s %s, schema %v", dep.Module, dep.Version, e.c.SchemaExists(ID))
 		}
 		var schema, owner string
@@ -281,14 +281,14 @@ func TestPlatform(t *testing.T) {
 		}
 		// An update whose applied migration changed is stopped.
 		changed := e.signed(func(f map[string][]byte) {
-			f["togavsu-module.yaml"] = []byte(strings.Replace(string(f["togavsu-module.yaml"]), `version: "1.0.7"`, `version: "1.0.8"`, 1))
+			f["togavsu-module.yaml"] = []byte(strings.Replace(string(f["togavsu-module.yaml"]), `version: "1.0.9"`, `version: "1.0.10"`, 1))
 			f["migrations/0001_messages.sql"] = append(f["migrations/0001_messages.sql"], []byte("\n-- changed after it was applied\n")...)
 		})
 		r := e.c.TryUpdate(ID, changed)
 		if r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body, "migration") {
 			t.Errorf("update with a changed applied migration = %d %s", r.Code, r.Body)
 		}
-		if e.c.Last(ID).Version != "1.0.7" {
+		if e.c.Last(ID).Version != "1.0.9" {
 			t.Error("the refused update was deployed")
 		}
 	})

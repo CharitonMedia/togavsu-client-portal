@@ -13,7 +13,7 @@ import (
 //
 // The portal reads pending staff detail requests from intake's published
 // detail_requests view (optional scope views:intake.detail_requests:read), renders
-// the "Action needed: staff requested more details" alert on the Dashboard home
+// the "The firm asked for a few more details" alert on the Dashboard home
 // screen with a direct link to /portal/intake/questionnaire?matter_id=...&send_id=...,
 // and also keeps intake's navigation tab link from GET /api/v1/nav/client-context.
 // When intake is unconfigured, disabled, or the optional view permission is declined,
@@ -41,8 +41,11 @@ func TestIntakeNavHandoff(t *testing.T) {
 		for _, page := range pages {
 			r := e.get("/client/"+page, e.tok(e.casey))
 			want(t, r, http.StatusOK)
-			has(t, r.Body, `href="/portal/intake/questionnaire"`, ">Your questionnaire<")
-			has(t, r.Body, ">Dashboard<", ">Documents<", ">Invoices<", ">Messages<", ">Account<")
+			if page != "home" {
+				has(t, r.Body, ">Dashboard<")
+				continue
+			}
+			has(t, r.Body, `href="/portal/intake/questionnaire"`, "Questionnaire</h2>", "Documents", "Messages</h2>", "Account</h2>")
 		}
 		fresh := e.tok(e.casey)
 		r := e.get("/client/home", fresh)
@@ -56,7 +59,7 @@ func TestIntakeNavHandoff(t *testing.T) {
 		defer func() { e.fc.OtherNav = nil }()
 		r := e.get("/client/home", e.tok(e.casey))
 		want(t, r, http.StatusOK)
-		has(t, r.Body, `href="/portal/intake/questionnaire"`, `href="/portal/billing-portal/bills"`, ">Bills<")
+		has(t, r.Body, `href="/portal/intake/questionnaire"`, `href="/portal/billing-portal/bills"`, "Bills</h2>")
 	})
 
 	t.Run("core nav unavailable", func(t *testing.T) {
@@ -67,7 +70,9 @@ func TestIntakeNavHandoff(t *testing.T) {
 			r := e.get("/client/"+page, e.tok(e.casey))
 			want(t, r, http.StatusOK)
 			lacks(t, r.Body, "/portal/intake/", "/portal/billing-portal/", "core_unavailable")
-			has(t, r.Body, ">Dashboard<", ">Documents<", ">Account<")
+			if page == "home" {
+				has(t, r.Body, "Messages</h2>", "Account</h2>")
+			}
 		}
 	})
 }
@@ -79,7 +84,7 @@ func TestIntakeDashboardFollowUps(t *testing.T) {
 		e.fc.Intake = fakecore.Intake{}
 		r := e.get("/client/home", e.tok(e.casey))
 		want(t, r, http.StatusOK)
-		lacks(t, r.Body, "data-intake-followups", "Action needed: staff requested more details")
+		lacks(t, r.Body, "data-intake-followups", "The firm asked for a few more details")
 
 		api := e.get("/api/dashboard", e.tok(e.casey))
 		want(t, api, http.StatusOK)
@@ -149,7 +154,7 @@ func TestIntakeDashboardFollowUps(t *testing.T) {
 		want(t, r, http.StatusOK)
 		has(t, r.Body,
 			"data-intake-followups",
-			"Action needed: staff requested more details",
+			"The firm asked for a few more details",
 			"General intake",
 			"ATLAS-307 Please confirm filing county",
 			`href="/portal/intake/questionnaire?matter_id=`+e.m1.ID+`&amp;send_id=send-m1"`,

@@ -104,7 +104,7 @@ func TestAccessAndIsolation(t *testing.T) {
 		want(t, docs, http.StatusOK)
 		has(t, docs.Body, e.f1Shared.Name)
 		lacks(t, docs.Body, e.f1Plain.Name, e.f1Atty.Name)
-		picker := e.get("/client/messages", casey)
+		picker := e.get("/client/messages?compose=1", casey)
 		want(t, picker, http.StatusOK)
 		has(t, picker.Body, e.f1Shared.ID)
 		lacks(t, picker.Body, e.f1Plain.ID, e.f1Atty.ID)

@@ -24,7 +24,7 @@ func TestDocumentLinkNames(t *testing.T) {
 	want(t, page, http.StatusOK)
 	sandboxHTML(t, page.Body)
 	for _, doc := range []*fakecore.File{e.f1Shared, e.f1Second} {
-		row := regexp.MustCompile(`(?s)<li data-file="` + doc.ID + `".*?</li>`).FindString(page.Body)
+		row := regexp.MustCompile(`(?s)<li class="row" data-file="` + doc.ID + `".*?</li>`).FindString(page.Body)
 		for _, action := range []string{"View", "Download"} {
 			assertLinkName(t, row, action, action+" "+doc.Name)
 		}
@@ -49,7 +49,7 @@ func TestDocumentLinkNames(t *testing.T) {
 
 func assertLinkName(t *testing.T, body, action, want string) {
 	t.Helper()
-	links := regexp.MustCompile(`<a\b[^>]*>`+action+`</a>`).FindAllString(body, -1)
+	links := regexp.MustCompile(`<a\b[^>]*>(?:<svg[^>]*>(?:<[^>]*>)*<span>)?`+action+`(?:</span>)?</a>`).FindAllString(body, -1)
 	for _, link := range links {
 		label := regexp.MustCompile(`aria-label="([^"]*)"`).FindStringSubmatch(link)
 		if label != nil && html.UnescapeString(label[1]) == want {

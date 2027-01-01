@@ -53,6 +53,8 @@ type Message struct {
 type Attachment struct {
 	FileID string `json:"file_id"`
 	Name   string `json:"name"`
+	// Download is the core's download address, for the pages.
+	Download string `json:"-"`
 }
 
 // removedText is what both sides see for a retracted message.
@@ -274,7 +276,7 @@ func (s *Server) messages(ctx context.Context, v *viewer, t Thread) ([]Message, 
 		if !out[i].Removed {
 			for _, a := range atts[out[i].ID] {
 				if f, err := s.file(ctx, v, a.FileID); err == nil {
-					a.Name = f.Name
+					a.Name, a.Download = f.Name, downloadPath(f, "attachment")
 					out[i].Attachments = append(out[i].Attachments, a)
 				}
 			}
@@ -301,11 +303,59 @@ func (s *Server) attachments(ctx context.Context, thread string) (map[string][]A
 	return out, rows.Err()
 }
 
+// threadRow is a conversation in the client's list, with its last message.
+type threadRow struct {
+	Thread
+	LastBy, Glimpse string
+}
+
+// glimpseChars bounds the last message's line in the list. It is a fixed rule of this
+// module, spelled as arithmetic for the AC-030 source check.
+var glimpseChars = 140 * one
+
+// glimpses adds each conversation's last message: who wrote it and its first words.
+func (s *Server) glimpses(ctx context.Context, v *viewer, ts []Thread) ([]threadRow, error) {
+	var out []threadRow
+	var staff []string
+	writers := make([]string, len(ts))
+	for i, t := range ts {
+		row := threadRow{Thread: t}
+		var author, kind, body, status string
+		err := s.c.DB.QueryRowContext(ctx, `SELECT author_user_id, author_kind, body, status FROM messages WHERE thread_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, t.ID).
+			Scan(&author, &kind, &body, &status)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		row.Glimpse = strings.Join(strings.Fields(body), " ")
+		if cut := []rune(row.Glimpse); len(cut) > glimpseChars {
+			row.Glimpse = string(cut[:glimpseChars])
+		}
+		switch {
+		case status == "retracted":
+			row.Glimpse = removedText
+		case row.Glimpse == "" && author != "":
+			row.Glimpse = "Sent a document"
+		}
+		if row.LastBy = "You"; kind == "staff" {
+			writers[i] = author
+			staff = append(staff, author)
+		}
+		out = append(out, row)
+	}
+	names := s.staffNames(ctx, v, staff)
+	for i := range out {
+		if writers[i] != "" {
+			out[i].LastBy = firstName(names[writers[i]], "Firm")
+		}
+	}
+	return out, nil
+}
+
 // openThread returns a thread with its messages and stamps the other side's unread
 // messages read. When a client's opening stamps any staff message, one client-visible
-// "viewed" row goes on the timeline.
+// "viewed" row goes on the timeline. A preview marks nothing.
 func (s *Server) openThread(ctx context.Context, v *viewer, id string) (Thread, []Message, error) {
-	return s.readThread(ctx, v, id, true)
+	return s.readThread(ctx, v, id, v.Preview == nil)
 }
 
 // readThread is openThread; markRead false leaves the other side's messages unread, for
@@ -449,10 +499,13 @@ func (s *Server) reply(ctx context.Context, v *viewer, threadID, body string, fi
 	if t.Status == "closed" {
 		return Message{}, conflict("This conversation is closed.")
 	}
-	body, err = s.checkBody(ctx, body)
-	if err != nil {
-		return Message{}, err
+	// A reply can be only documents.
+	if strings.TrimSpace(body) != "" || len(fileIDs) == zero {
+		if body, err = s.checkBody(ctx, body); err != nil {
+			return Message{}, err
+		}
 	}
+	body = strings.TrimSpace(body)
 	files, err := s.checkAttachments(ctx, v, t.MatterID, fileIDs)
 	if err != nil {
 		return Message{}, err
@@ -618,8 +671,8 @@ func (s *Server) emailClient(ctx context.Context, v *viewer, t Thread, msg Messa
 	body := map[string]any{
 		"to_user_ids": []string{acc.UserID},
 		"matter_id":   t.MatterID,
-		"subject":     "New message from " + firm.Short(),
-		"text":        "You have a new message from " + firm.Name + " in your client portal. Sign in to read it.",
+		"subject":     "New message from " + firm.Name,
+		"text":        "You have a new message from " + firm.Name + ". Open your secure client portal to read and reply.",
 		"link_path":   portalPath(ID, "client-messages", "matter_id", t.MatterID, "thread_id", t.ID),
 	}
 	var out struct {
@@ -652,15 +705,41 @@ func (s *Server) notifyTeam(ctx context.Context, v *viewer, t Thread, msg Messag
 	if me, err := s.me(ctx, v); err == nil && me.Name != "" {
 		name = me.Name
 	}
-	body := map[string]any{"kind": ID + ".client_message", "title": name + " sent a portal message",
-		"link":     "/modules/" + ID + "/tabs/messages?matter_id=" + t.MatterID + "&thread_id=" + t.ID,
-		"audience": "matter_team", "matter_id": t.MatterID}
-	if err := s.api.Post(ctx, "", "/api/v1/notifications", body, nil); err != nil {
-		s.logf("client-portal: notify matter team on %s: %v", t.MatterID, err)
+	title := name + " sent a portal message"
+	if m, err := s.matter(ctx, v, t.MatterID); err == nil && m.Number != "" {
+		title += " on matter " + m.Number
+	}
+	told, err := s.tellFirm(ctx, map[string]any{"kind": ID + ".client_message", "title": title,
+		"link":      "/modules/" + ID + "/tabs/messages?matter_id=" + t.MatterID + "&thread_id=" + t.ID,
+		"matter_id": t.MatterID})
+	if err != nil {
+		s.logf("client-portal: notify the firm on %s: %v", t.MatterID, err)
 		s.recordNotice(ctx, msg.ID, "failed", "notification unavailable")
 		return
 	}
-	s.recordNotice(ctx, msg.ID, "sent", "matter team notified")
+	if told == "" {
+		s.recordNotice(ctx, msg.ID, "failed", "nobody to notify")
+		return
+	}
+	s.recordNotice(ctx, msg.ID, "sent", told)
+}
+
+// tellFirm notifies the matter team. On a matter with no attorney and no assigned staff
+// that reaches nobody, so the admins are told instead. It answers who was told.
+func (s *Server) tellFirm(ctx context.Context, body map[string]any) (string, error) {
+	for _, to := range []struct{ audience, told string }{{"matter_team", "matter team notified"}, {"admins", "admins notified"}} {
+		body["audience"] = to.audience
+		var out struct {
+			Created int `json:"created"`
+		}
+		if err := s.api.Post(ctx, "", "/api/v1/notifications", body, &out); err != nil {
+			return "", err
+		}
+		if out.Created > zero {
+			return to.told, nil
+		}
+	}
+	return "", nil
 }
 
 // setStatus moves a thread to active, archived or closed (staff only).

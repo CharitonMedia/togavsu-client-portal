@@ -43,9 +43,9 @@ func TestClientPortal(t *testing.T) {
 		if !strings.Contains(invs.Body, `class="button pay" href="/m/client-portal/client/pick-matter?`) {
 			t.Error("Pay without a chosen matter doesn't open the picker")
 		}
-		home := e.get("/client/home", casey)
-		lacks(t, home.Body, "/portal/pay?")
-		has(t, home.Body, "/client/pick-matter?")
+		account := e.get("/client/account", casey)
+		lacks(t, account.Body, "/portal/pay?")
+		has(t, account.Body, "/client/pick-matter?")
 		up := e.upload(casey, "", "a.pdf", []byte("%PDF-1.7"))
 		want(t, up, http.StatusBadRequest)
 		has(t, up.Body, "matter_required")
@@ -63,9 +63,9 @@ func TestClientPortal(t *testing.T) {
 		has(t, docs.Body, `data-matter="`+e.m1.ID+`"`)
 		invs = e.get("/client/invoices", next)
 		has(t, invs.Body, "/portal/pay?")
-		home = e.get("/client/home", next)
-		has(t, home.Body, "/portal/pay?matter_id="+e.m1.ID)
-		has(t, e.get("/client/messages", next).Body, `name="matter_id" value="`+e.m1.ID+`"`)
+		account = e.get("/client/account", next)
+		has(t, account.Body, "/portal/pay?matter_id="+e.m1.ID)
+		has(t, e.get("/client/messages?compose=1", next).Body, `name="matter_id" value="`+e.m1.ID+`"`)
 	})
 
 	t.Run("MOD-POR-14", func(t *testing.T) {
@@ -85,7 +85,7 @@ func TestClientPortal(t *testing.T) {
 		want(t, e.get("/client/documents/"+e.f1Second.ID+"/view", casey), http.StatusSeeOther)
 		home := e.get("/client/home", casey).Body
 		lacks(t, home, "data-new-docs")
-		has(t, home, "Nothing new")
+		has(t, home, "View documents from the firm and upload your own.")
 		if r := e.get("/client/documents/"+e.f1Plain.ID+"/view", casey); r.Code != http.StatusNotFound {
 			t.Errorf("view of an unshared file = %d", r.Code)
 		}
@@ -105,8 +105,8 @@ func TestClientPortal(t *testing.T) {
 		})
 		home := e.get("/client/home", e.tok(e.casey))
 		want(t, home, http.StatusOK)
-		has(t, home.Body, `data-unread="1"`, `data-balance="100000"`, "$1000.00", `data-trust="50000"`, "$500.00",
-			"data-replenishment=", "$1500.00", "For the appraisal.", `data-appointment="2026-11-09T16:00:00Z"`, "Signing meeting")
+		has(t, home.Body, `data-unread="1"`, `data-balance="100000"`, `data-trust="50000"`,
+			"data-replenishment=", "$1,500.00", "For the appraisal.", `data-appointment="2026-11-09T16:00:00Z"`, "Signing meeting")
 		lacks(t, home.Body, "Staff lunch")
 	})
 
@@ -114,7 +114,7 @@ func TestClientPortal(t *testing.T) {
 		casey := e.tok(e.casey)
 		r := e.postForm("/client/account", casey, url.Values{"email": {"casey@example.test"}, "phone": {"+12025550142"}, "line1": {"123 Main St"}, "city": {"Springfield"}})
 		want(t, r, http.StatusOK)
-		has(t, html.UnescapeString(r.Body), `value="+12025550142"`)
+		has(t, html.UnescapeString(r.Body), "(202) 555-0142")
 		var hist []fakecore.ContactInfo
 		e.fc.Lock(func() { hist = append(hist, e.cCasey.History...) })
 		if len(hist) != 2 || hist[0].Phone != "555-0199" || hist[0].EffectiveTo == 0 || hist[1].Phone != "+12025550142" || hist[1].EffectiveTo != 0 {

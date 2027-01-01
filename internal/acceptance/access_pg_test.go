@@ -100,7 +100,7 @@ func TestAccessAndIsolation(t *testing.T) {
 		want(t, docs, http.StatusOK)
 		has(t, docs.Body, "Engagement letter.pdf")
 		lacks(t, docs.Body, "Draft will.pdf", "Attorney notes.pdf")
-		picker := e.get("/client/messages", tok)
+		picker := e.get("/client/messages?compose=1", tok)
 		want(t, picker, http.StatusOK)
 		has(t, picker.Body, e.f1Shared)
 		lacks(t, picker.Body, e.f1Plain, e.f1Atty)
