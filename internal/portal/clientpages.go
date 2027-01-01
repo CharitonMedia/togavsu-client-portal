@@ -609,6 +609,18 @@ type ledgerRow struct {
 // recordID is the core's own id for an invoice, which it adds to an entry's description.
 var recordID = regexp.MustCompile(` \(invoice [0-9a-f]{8}-[0-9a-f-]{27}\)`)
 
+// cardPayment is how the core describes a deposit paid online: "Payment" and LawPay's own
+// id for the charge. A check number is shorter.
+var cardPayment = regexp.MustCompile(`^Payment [A-Za-z0-9_-]{16,}$`)
+
+// entryWords is a trust entry's description without ids that mean nothing to a client.
+func entryWords(s string) string {
+	if cardPayment.MatchString(s) {
+		return "Online payment"
+	}
+	return recordID.ReplaceAllString(s, "")
+}
+
 // ledgerRows is the client's trust entries newest first, in and out told apart. When one
 // matter's entries can't be, the amounts stay as the core gave them and ok is false.
 func (s *Server) ledgerRows(ctx context.Context, v *viewer, matters []Matter, held map[string]int64) (rows []ledgerRow, ok bool) {
@@ -622,7 +634,7 @@ func (s *Server) ledgerRows(ctx context.Context, v *viewer, matters []Matter, he
 			ok = false
 		}
 		for _, e := range entries {
-			e.Description = recordID.ReplaceAllString(e.Description, "")
+			e.Description = entryWords(e.Description)
 			rows = append(rows, ledgerRow{TrustEntry: e})
 		}
 	}
