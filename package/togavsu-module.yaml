@@ -2,7 +2,7 @@
 # and portal sign-ins.
 id: client-portal
 name: Client Portal
-version: "1.0.8"
+version: "1.0.9"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-client-portal
 license: Same as Togavsu
@@ -271,9 +271,9 @@ help:
 
         ### How clients pay or make a deposit in the portal
 
-        **Pay** shows on an invoice that has a balance due. **Deposit to trust** shows on the client's Account page, and on the Dashboard when the firm has asked for money. Both open Togavsu's secure LawPay page. The money goes into the client's trust account on that matter. It doesn't pay the invoice by itself: staff apply it from the matter's billing.
+        **Pay** shows on an invoice that has a balance due. **Deposit to trust** shows on the client's Account page, and on the Dashboard when the firm has asked for money. Both open Togavsu's secure LawPay page, and **Pay** starts from the invoice's balance. The money goes into the client's trust account on that matter. It doesn't pay the invoice by itself: staff apply it from the matter's billing.
 
-        If a client says there is no **Pay** button, check that LawPay is set up in [Administrative > Payments](/admin?tab=payments), that the invoice was sent, and that it still has a balance.
+        If a client says there is no **Pay** button, check that LawPay and both trust accounts are set up in [Administrative > Payments](/admin?tab=payments), that the invoice was sent, and that it still has a balance.
 
         ### When a client says their portal access has ended
 

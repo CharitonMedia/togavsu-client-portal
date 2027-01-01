@@ -21,9 +21,9 @@ Firm staff open **See the client portal** in the sidebar, or **See what they see
 
 ### Pay and Deposit to trust
 
-**Pay** on an invoice with a balance due, and **Deposit to trust** on the Account page (and on the Dashboard when the firm has asked for money) open Togavsu's own LawPay page (`/portal/pay`) for the active matter, with the trust replenishment request when there is one. The page sends the client back to the portal when they're done. The money goes into the client's trust on that matter, and staff apply it to the invoice from the matter's billing.
+**Pay** on an invoice with a balance due, and **Deposit to trust** on the Account page (and on the Dashboard when the firm has asked for money) open Togavsu's own LawPay page (`/portal/pay`) for the matter, with the invoice or the trust replenishment request when there is one. Togavsu fills in the amount from it: the link carries ids, never an amount. The page sends the client back to the portal when they're done. The money goes into the client's trust on that matter, and staff apply it to the invoice from the matter's billing.
 
-Both buttons show only when the core says the matter can take a deposit (`GET /api/v1/matters/{id}/payability`), which needs **Administrative > Payments** set up. Listing invoices never calls the core's per-invoice payability check, because that check marks a sent invoice viewed.
+Both buttons show only when the core says the matter can take a deposit (`GET /api/v1/matters/{id}/payability`), which needs **Administrative > Payments** set up, with both trust accounts. Until then an invoice that's due, and a request for a deposit, tell the client to pay by phone or email, with the firm's own number and address. Listing invoices never calls the core's per-invoice payability check, because that check marks a sent invoice viewed.
 
 ### Sign needs the LawPay and DocuSeal module
 

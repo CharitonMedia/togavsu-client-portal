@@ -39,8 +39,10 @@ const clientTemplates = `
 
 {{define "client-bottom"}}</main></div></body></html>{{end}}
 
+{{define "pay-firm"}}<p class="pay-firm">You can't pay online here right now. {{if or .Firm.Phone .Firm.Email}}To pay, {{if .Firm.Phone}}call us at <a href="tel:{{.Firm.Phone}}">{{phone .Firm.Phone}}</a>{{end}}{{if and .Firm.Phone .Firm.Email}} or {{end}}{{if .Firm.Email}}email <a href="mailto:{{.Firm.Email}}">{{.Firm.Email}}</a>{{end}}.{{else}}Please contact us to pay.{{end}}</p>{{end}}
+
 {{define "deposit-asks"}}{{range .Body.Replenishments}}<div class="ask" data-replenishment="{{.ID}}">{{icon "alert"}}<div><p class="ask-title">Trust replenishment requested</p>
-  <p>The firm has requested a {{money .AmountCents}} trust deposit to continue work on your matter.{{with $.Firm.DayOf .CreatedAt}} Sent {{.}}.{{end}}{{if .Message}} {{.Message}}{{end}}</p></div>
+  <p>The firm has requested a {{money .AmountCents}} trust deposit to continue work on your matter.{{with $.Firm.DayOf .CreatedAt}} Sent {{.}}.{{end}}{{if .Message}} {{.Message}}{{end}}</p>{{if not $.Body.DepositOK}}{{template "pay-firm" $}}{{end}}</div>
   {{if $.Body.DepositOK}}<a class="button"{{top $.V}} href="{{deposit $.V .MatterID .ID}}">Deposit to trust{{icon "arrow"}}</a>{{end}}</div>{{end}}{{end}}
 
 {{define "home"}}{{template "client-top" .}}
@@ -119,7 +121,7 @@ const clientTemplates = `
 {{if .Body.Rows}}<div class="table invoices" role="table" aria-label="Invoices"><div class="row head" role="row"><span role="columnheader">Invoice</span><span role="columnheader">Date</span><span role="columnheader">Amount</span><span role="columnheader">Status</span><span role="columnheader" class="end">Actions</span></div>
 {{range .Body.Rows}}<div class="row" role="row" data-invoice="{{.Invoice.ID}}" data-due="{{.Invoice.BalanceDueCents}}"><span class="number">{{.Invoice.Number}}</span><span class="day">{{$.Firm.DayOf .Invoice.IssuedOn}}</span><span class="amount">{{money .Invoice.TotalCents}}</span><span>{{if eq .Invoice.Status "paid"}}<span class="pill paid">Paid</span>{{else}}<span class="pill">Unpaid</span>{{end}}</span>
 <span class="end"><a class="quiet tool" aria-label="View invoice {{.Invoice.Number}}" title="View invoice" href="{{link $.V "/client/invoices" "invoice_id" .Invoice.ID "matter_id" .Invoice.MatterID}}">{{icon "eye"}}<span>View</span></a>
-{{if .PayHref}}<a class="button pay"{{if not .Picker}}{{top $.V}}{{end}} href="{{.PayHref}}" aria-label="Pay invoice {{.Invoice.Number}}">Pay</a>{{end}}</span></div>{{end}}</div>
+{{if .PayHref}}<a class="button pay"{{if not .Picker}}{{top $.V}}{{end}} href="{{.PayHref}}" aria-label="Pay invoice {{.Invoice.Number}}">Pay</a>{{end}}</span></div>{{end}}</div>{{if .Body.Rows.Ask}}{{template "pay-firm" .}}{{end}}
 {{else}}<p class="empty">No invoices yet.</p>{{end}}{{end}}
 
 {{define "invoices"}}{{template "client-top" .}}
@@ -132,6 +134,7 @@ const clientTemplates = `
   {{if .Invoice.ClientMessage}}<p><strong>Message from the firm:</strong> {{.Invoice.ClientMessage}}</p>{{end}}
   <p class="actions"><a class="quiet" target="_blank" rel="noopener" href="/api/v1/invoices/{{.Invoice.ID}}/pdf">{{icon "file"}}View the full invoice (PDF)</a>
   {{if .PayHref}}<a class="button pay"{{if not .Picker}}{{top $.V}}{{end}} href="{{.PayHref}}">Pay</a>{{end}}</p>
+  {{if .Ask}}{{template "pay-firm" $}}{{end}}
 </section>{{else}}<h1>Invoices</h1>{{with .Choice.Active}}<p class="under">{{.Title}}</p>{{end}}
 {{template "invoice-rows" .}}{{end}}
 {{template "client-bottom"}}{{end}}

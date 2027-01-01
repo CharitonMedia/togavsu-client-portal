@@ -36,6 +36,7 @@ main { padding: 36px; }
 .trail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 26px; font-size: 13px; color: var(--soft); }
 .trail a { color: var(--soft); text-decoration: none; } .trail a:hover { text-decoration: underline; } .trail span { color: var(--ink); } .trail .icon { width: 12px; height: 12px; color: var(--faint); }
 .under { color: var(--soft); margin-bottom: 24px; font-size: 13px; }
+.pay-firm { margin: 12px 0 0; color: var(--soft); font-size: 13px; } .ask .pay-firm { margin: 4px 0 0; color: inherit; } .pay-firm a { color: inherit; text-decoration: underline; }
 .hello { font-size: 24px; } .hello + .under { font-size: 14px; margin-bottom: 36px; }
 button, .button, .quiet, .outline { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 16px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; font: 500 13px/1.4 "Portal Sans", system-ui, sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; }
 button:hover, .button:hover { background: var(--accent-dark); }

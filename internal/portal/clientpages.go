@@ -379,7 +379,7 @@ func (s *Server) invoicesPage(w http.ResponseWriter, r *http.Request, v *viewer)
 		}
 		row := func(in Invoice) invoiceRow { return s.invoiceRow(ctx, v, d.Choice, in) }
 		body := map[string]any{}
-		var rows []invoiceRow
+		var rows invoiceRows
 		for _, in := range all {
 			rows = append(rows, row(in))
 		}
@@ -403,6 +403,16 @@ func (s *Server) invoicesPage(w http.ResponseWriter, r *http.Request, v *viewer)
 		return nil
 	})
 }
+
+// invoiceRows are the invoices a page lists.
+type invoiceRows []invoiceRow
+
+// Ask reports whether one of them is due and can't be paid online, so the page says how
+// to pay instead.
+func (rs invoiceRows) Ask() bool { return slices.ContainsFunc(rs, invoiceRow.Ask) }
+
+// Ask reports whether the invoice is due and can't be paid online.
+func (rw invoiceRow) Ask() bool { return invoicePayable(rw.Invoice) && rw.PayHref == "" }
 
 // invoiceRow is an invoice with the client's way to pay on it, when there is one.
 func (s *Server) invoiceRow(ctx context.Context, v *viewer, c Choice, in Invoice) invoiceRow {
@@ -693,7 +703,7 @@ type accountPageBody struct {
 	*accountBody
 	Name           string
 	Editing        bool
-	Rows           []invoiceRow
+	Rows           invoiceRows
 	Replenishments []Replenishment
 	Trust          int64
 	Updated        string

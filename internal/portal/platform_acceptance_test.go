@@ -39,6 +39,9 @@ func payLinks(body string) []*url.URL {
 	return out
 }
 
+// payFirm opens the line that tells a client how to pay when they can't online.
+const payFirm = "You can't pay online here right now."
+
 func TestPaymentsAndSigning(t *testing.T) {
 	e := newEnv(t)
 	e.setActive(e.casey, e.m1.ID)
@@ -82,7 +85,13 @@ func TestPaymentsAndSigning(t *testing.T) {
 			if links := payLinks(r.Body); len(links) != 0 {
 				t.Errorf("payments off: %s links to %v", path, links)
 			}
-			lacks(t, r.Body, ">Pay<", "Deposit to trust")
+			lacks(t, r.Body, ">Pay<", "Deposit to trust", "Administrative")
+		}
+		// An invoice that's due says how to pay instead, in the client's words.
+		for _, path := range []string{"/client/invoices", "/client/account", "/client/invoices?invoice_id=" + e.i1.ID} {
+			if n := strings.Count(html.UnescapeString(e.get(path, e.tok(e.casey)).Body), payFirm); n != 1 {
+				t.Errorf("payments off: %s says how to pay %d times, want once", path, n)
+			}
 		}
 	})
 
@@ -101,7 +110,7 @@ func TestPaymentsAndSigning(t *testing.T) {
 		u := links[0]
 		q := u.Query()
 		if q.Get("matter_id") != e.m1.ID || q.Get("return_to") != "/portal/client-portal/invoices?invoice_id="+e.i1.ID ||
-			q.Has("purpose") || q.Has("invoice_id") || q.Has("amount_cents") {
+			q.Get("invoice_id") != e.i1.ID || q.Has("purpose") || q.Has("amount_cents") {
 			t.Errorf("Pay opens %s", u)
 		}
 		if !strings.Contains(r.Body, `target="_top" href="/portal/pay?`) {
@@ -109,10 +118,13 @@ func TestPaymentsAndSigning(t *testing.T) {
 		}
 		has(t, r.Body, `data-invoice="`+paid.ID+`"`)
 		detail := e.get("/client/invoices?invoice_id="+e.i1.ID, e.tok(e.casey))
-		has(t, detail.Body, `target="_top" href="/portal/pay?matter_id=`+e.m1.ID)
+		has(t, detail.Body, `target="_top" href="/portal/pay?invoice_id=`+e.i1.ID+`&amp;matter_id=`+e.m1.ID)
 		if links := payLinks(e.get("/client/invoices?invoice_id="+paid.ID, e.tok(e.casey)).Body); len(links) != 0 {
 			t.Errorf("the paid invoice's page shows %d Pay links, want none", len(links))
 		}
+
+		// With deposits on, no page tells the client to pay another way.
+		lacks(t, html.UnescapeString(r.Body+detail.Body), payFirm)
 
 		// A replenishment request on the active matter starts the deposit from that
 		// request, returning to the dashboard.
@@ -128,6 +140,12 @@ func TestPaymentsAndSigning(t *testing.T) {
 		if dep == nil || dep.Query().Get("matter_id") != e.m1.ID || dep.Query().Get("return_to") != "/portal/client-portal/home" {
 			t.Errorf("replenishment deposit link %v in %v", dep, payLinks(home.Body))
 		}
+		// The same request with payments off says how to pay it.
+		e.fc.Payments = fakecore.Payments{}
+		off := html.UnescapeString(e.get("/client/home", e.tok(e.casey)).Body)
+		has(t, off, "Trust replenishment requested", payFirm)
+		lacks(t, off, "Deposit to trust")
+		e.fc.Payments = fakecore.Payments{Ready: true}
 		acct := e.get("/client/account", e.tok(e.casey))
 		has(t, acct.Body, `target="_top" href="/portal/pay?matter_id=`+e.m1.ID+`&amp;return_to=`)
 	})
