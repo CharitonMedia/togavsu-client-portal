@@ -623,7 +623,7 @@ func (s *Server) ledgerRows(ctx context.Context, v *viewer, matters []Matter, he
 // ponytail: it tries every way the unsettled entries could go, so past a dozen on one
 // matter it gives up. Upgrade path: the core adds the direction to me/trust-ledger.
 func inAndOut(entries []TrustEntry, balance int64) bool {
-	const most = 12 * one
+	most := 12 * one
 	var signs []int64
 	var open []int
 	sum := int64(zero)
